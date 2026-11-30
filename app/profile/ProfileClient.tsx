@@ -120,7 +120,7 @@ export default function ProfileClient() {
                 <div key={r.round.id} className="overflow-hidden rounded-[18px] bg-paper text-ink-paper shadow-[var(--shadow-plate)]">
                   <div className="flex items-center justify-between gap-3 bg-velvet-2 px-[18px] py-[14px] text-ivory">
                     <b className="font-display text-[26px] font-black leading-tight">{r.round.trait?.title}</b>
-                    {idx > 0 && <span className="shrink-0 font-display text-[18px] font-black text-ivory-mute">פריט {lotNo(idx)}</span>}
+                    {idx > 0 && !isAllocation && <span className="shrink-0 font-display text-[18px] font-black text-ivory-mute">פריט {lotNo(idx)}</span>}
                   </div>
                   <div className="h-[5px] bg-vermilion" />
                   <div className="flex items-center justify-between px-[18px] pb-4 pt-3 text-[17px] text-ink-soft">

@@ -57,3 +57,41 @@ export function lastRoomSlug(): string | null {
   if (!s) return null
   try { return s.getItem(LAST_ROOM_KEY) } catch { return null }
 }
+
+/*
+ * The unsent allocation split (allocation mode), so a reload or a locked
+ * screen does not lose it. Only what the participant sends reaches the
+ * server; this copy never counts as sent.
+ */
+const draftKey = (roomId: string, participantId: string) => `auction:draft:${roomId}:${participantId}`
+
+export function saveAllocationDraft(roomId: string, participantId: string, draft: Record<string, string>): void {
+  const s = storage()
+  if (!s) return
+  try { s.setItem(draftKey(roomId, participantId), JSON.stringify(draft)) } catch { /* ignore */ }
+}
+
+export function loadAllocationDraft(roomId: string, participantId: string): Record<string, string> | null {
+  const s = storage()
+  if (!s) return null
+  try {
+    const raw = s.getItem(draftKey(roomId, participantId))
+    if (!raw) return null
+    const parsed: unknown = JSON.parse(raw)
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null
+    const out: Record<string, string> = {}
+    for (const [k, v] of Object.entries(parsed)) {
+      if (typeof v !== 'string') return null
+      out[k] = v
+    }
+    return out
+  } catch {
+    return null
+  }
+}
+
+export function clearAllocationDraft(roomId: string, participantId: string): void {
+  const s = storage()
+  if (!s) return
+  try { s.removeItem(draftKey(roomId, participantId)) } catch { /* ignore */ }
+}

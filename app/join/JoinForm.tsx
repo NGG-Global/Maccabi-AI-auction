@@ -46,7 +46,7 @@ export default function JoinForm({ roomId, roomSlug }: Props) {
           כבר נרשמתם מהטלפון הזה. חזרה למכירה
         </button>
       )}
-      <label className="flex flex-col gap-2 text-[14px] font-semibold text-ivory-dim">
+      <label className="flex flex-col gap-3 text-center font-display text-[24px] font-bold text-ivory">
         השם שלכם
         <input
           type="text"

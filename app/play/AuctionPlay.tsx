@@ -6,7 +6,7 @@ import { DB_SCHEMA } from '@/lib/supabase/schema'
 import type { AuctionRound, Participant, Bid, PublicRoom } from '@/lib/types'
 import { ROUND_SELECT } from '@/lib/supabase/embeds'
 import { useRoundTimer } from '@/lib/hooks/useRoundTimer'
-import { PlaySkeleton, PlayError, PhoneShell, RulesList } from './PlayShell'
+import { PlaySkeleton, PlayError, PhoneShell } from './PlayShell'
 import WalletBar from '@/components/evening/WalletBar'
 import LotTicket from '@/components/evening/LotTicket'
 import NumberRoller from '@/components/evening/NumberRoller'
@@ -297,7 +297,7 @@ export default function AuctionPlay({ room, participantId, sessionToken }: Props
       {bidError && <ErrorText>{bidError}</ErrorText>}
       <button type="submit" disabled={!canBid} className={CTA}>{ctaLabel}</button>
       <p className="m-0 min-h-[22px] text-center text-[15px] text-ivory-mute">
-        {bidSuccess ? <span className="text-ember">ההצעה נשלחה</span> : 'המטבעות יורדים מהיתרה רק אם תזכו בפריט.'}
+        {bidSuccess && <span className="text-ember">ההצעה נשלחה</span>}
       </p>
     </form>
   ) : undefined
@@ -308,19 +308,8 @@ export default function AuctionPlay({ room, participantId, sessionToken }: Props
 
       {/* Waiting */}
       {!currentRound && (
-        <div className="ev-fade flex flex-1 flex-col justify-center gap-6 py-6">
-          <div className="text-center">
-            <p className="m-0 font-display text-[36px] font-black leading-tight text-ivory">ממתינים להתחלה</p>
-            <p className="mt-2 mb-0 text-[17px] text-ivory-dim">הפריט הבא ייפתח בקרוב</p>
-          </div>
-          <div className="rounded-[22px] border border-velvet-3 bg-velvet-2 px-5 py-5">
-            <RulesList rules={[
-              'בכל סבב מוצג פריט אחד.',
-              'שולחים הצעה ומעלים אותה כל עוד הסבב פתוח.',
-              'רק הזוכה משלם את הצעתו.',
-              'בשוויון זוכה מי שהציע את הסכום ראשון.',
-            ]} />
-          </div>
+        <div className="ev-fade flex flex-1 flex-col justify-center py-6 text-center">
+          <p className="m-0 font-display text-[36px] font-black leading-tight text-ivory">ממתינים להתחלה</p>
         </div>
       )}
 

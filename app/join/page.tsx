@@ -2,29 +2,7 @@ import type { Room } from '@/lib/types'
 import { getRoomBySlug, isRoomLive } from '@/lib/rooms/service'
 import RoomBrand from '@/components/shared/RoomBrand'
 import { Notice } from '@/components/evening/ui'
-import { UNIT_LABEL, fmt } from '@/components/evening/units'
-import { RulesList } from '@/app/play/PlayShell'
 import JoinWrapper from './JoinWrapper'
-
-function rules(room: Room): string[] {
-  const coins = `${fmt(room.starting_coins)} ${UNIT_LABEL}`
-  if (room.game_mode === 'allocation') {
-    return [
-      `מקבלים ${coins} לכל המכירה.`,
-      'כל הפריטים פתוחים יחד. מחלקים את התקציב ביניהם.',
-      'אפשר לשנות את ההצעות עד שהמנחה סוגר את המכירה.',
-      'ההקצאה הגבוהה בכל פריט זוכה בו. בשוויון כל המובילים זוכים יחד.',
-      'כל מה שהקציתם יורד מהיתרה, גם בפריטים שלא זכיתם בהם.',
-    ]
-  }
-  return [
-    `מקבלים ${coins} לכל המכירה.`,
-    'בכל סבב מוצג פריט אחד.',
-    'שולחים הצעה ומעלים אותה כל עוד הסבב פתוח.',
-    'רק הזוכה משלם את הצעתו. מי שלא זכה שומר על המטבעות.',
-    'בשוויון זוכה מי שהציע את הסכום ראשון.',
-  ]
-}
 
 const NOT_LIVE_MESSAGE: Record<Room['status'], string> = {
   draft: 'הסשן עדיין לא הופעל. המתינו שהמנחה יפעיל אותו ונסו שוב.',
@@ -59,20 +37,11 @@ export default async function JoinPage({ searchParams }: Props) {
     )
   }
 
+  // The facilitator explains the rules in the room; the phone only asks for a name.
   return (
-    <main className="flex min-h-screen flex-col items-center bg-velvet-1 px-[14px] py-8" dir="rtl">
-      <div className="ev-rise flex w-full max-w-[430px] flex-col gap-4">
+    <main className="flex min-h-screen flex-col items-center justify-center bg-velvet-1 px-[14px] py-8" dir="rtl">
+      <div className="ev-rise flex w-full max-w-[430px] flex-col gap-8">
         <RoomBrand title={room.title} clientName={room.client_name} logoPath={room.logo_path} size="lg" align="center" />
-
-        <div className="rounded-[22px] border border-velvet-3 bg-velvet-2 px-5 py-5">
-          <p className="mb-4 mt-0 font-display text-[22px] font-bold text-ivory">איך זה עובד</p>
-          <RulesList rules={rules(room)} />
-        </div>
-
-        <p className="m-0 px-1 text-center text-[15px] leading-relaxed text-ivory-mute">
-          המטרה היא לא לקנות הכול, אלא לבחור מה באמת חשוב לכם.
-        </p>
-
         <JoinWrapper roomId={room.id} roomSlug={room.slug} />
       </div>
     </main>

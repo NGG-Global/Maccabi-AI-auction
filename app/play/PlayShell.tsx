@@ -52,17 +52,3 @@ export function PlayError({ message }: { message: string }) {
 export function RoomPausedNotice() {
   return <Notice tone="error">הסשן אינו פעיל כרגע. המתינו שהמנחה יפעיל אותו.</Notice>
 }
-
-/** A line of game rules, same language on the join screen and the waiting screens. */
-export function RulesList({ rules }: { rules: string[] }) {
-  return (
-    <ol className="m-0 flex list-none flex-col gap-3 p-0">
-      {rules.map((text, i) => (
-        <li key={text} className="flex items-start gap-3 text-[16px] leading-relaxed text-ivory-dim">
-          <span aria-hidden="true" className="num mt-[2px] w-6 shrink-0 text-[18px] text-ivory-mute">{String(i + 1).padStart(2, '0')}</span>
-          <span>{text}</span>
-        </li>
-      ))}
-    </ol>
-  )
-}

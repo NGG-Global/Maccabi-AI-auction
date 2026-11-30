@@ -13,7 +13,7 @@ import type { LiveShellProps } from './LiveWrapper'
 import StageMeta from './StageMeta'
 import StageButton, { StageConfirm } from './StageButton'
 import LobbyScene from './LobbyScene'
-import { WinnersBoard, ValuesSlide } from './ResultsSlides'
+import { WinnersBoard, ValuesSlide, BudgetChart } from './ResultsSlides'
 import StatusPill from '@/components/evening/StatusPill'
 import { Button } from '@/components/evening/ui'
 import { UNIT_LABEL, fmt } from '@/components/evening/units'
@@ -31,13 +31,21 @@ interface BidRow extends AllocationBidRow {
 interface Person { id: string; display_name: string }
 
 type Phase = 'waiting' | 'open' | 'closed'
-type Slide = 'winners' | 'values'
+type Slide = 'winners' | 'values' | 'chart'
+
+/** The results slides in presentation order, with their titles. */
+const SLIDES: ReadonlyArray<readonly [Slide, string]> = [
+  ['winners', 'הזוכים'],
+  ['values', 'מה הקבוצה מעריכה'],
+  ['chart', 'איך חולק התקציב'],
+]
+const SLIDE_TITLE = Object.fromEntries(SLIDES) as Record<Slide, string>
 
 /**
  * Facilitator controls + projected display for the budget-allocation mode.
  * While the allocation is open the room only sees participation, not
- * amounts; the per-trait results are revealed when it closes, on two
- * slides: "הזוכים" and "מה הקבוצה מעריכה".
+ * amounts; the per-trait results are revealed when it closes, on three
+ * slides: "הזוכים", "מה הקבוצה מעריכה" and the "איך חולק התקציב" chart.
  */
 export default function AllocationDashboard({ room, traits, drawerOpen, onDrawerClose }: Props) {
   const supabase = useMemo(() => createClient(), [])
@@ -127,12 +135,16 @@ export default function AllocationDashboard({ room, traits, drawerOpen, onDrawer
     }
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Keyboard: the two results slides switch with the arrow keys.
+  // Keyboard: the arrow keys step through the results slides (RTL: left is next).
   useEffect(() => {
     if (phase !== 'closed') return
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'ArrowLeft') setSlide('values')
-      if (e.key === 'ArrowRight') setSlide('winners')
+      const step = e.key === 'ArrowLeft' ? 1 : e.key === 'ArrowRight' ? -1 : 0
+      if (step === 0) return
+      setSlide(current => {
+        const i = SLIDES.findIndex(([id]) => id === current) + step
+        return SLIDES[Math.min(SLIDES.length - 1, Math.max(0, i))][0]
+      })
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
@@ -208,8 +220,9 @@ export default function AllocationDashboard({ room, traits, drawerOpen, onDrawer
         </div>
         {phase === 'closed' && (
           <div className="flex flex-wrap gap-2">
-            <Button size="sm" onClick={() => setSlide('winners')} aria-pressed={slide === 'winners'} className={slide === 'winners' ? '!bg-ivory !text-velvet-0' : ''}>הזוכים</Button>
-            <Button size="sm" onClick={() => setSlide('values')} aria-pressed={slide === 'values'} className={slide === 'values' ? '!bg-ivory !text-velvet-0' : ''}>מה הקבוצה מעריכה</Button>
+            {SLIDES.map(([id, label]) => (
+              <Button key={id} size="sm" onClick={() => setSlide(id)} aria-pressed={slide === id} className={slide === id ? '!bg-ivory !text-velvet-0' : ''}>{label}</Button>
+            ))}
             <Button size="sm" onClick={() => setReplay(k => k + 1)}>הפעלת החשיפה מחדש</Button>
           </div>
         )}
@@ -248,7 +261,7 @@ export default function AllocationDashboard({ room, traits, drawerOpen, onDrawer
           live={phase === 'open'}
           end={phase === 'closed' ? (
             <div className="flex gap-2 rounded-full border border-velvet-3 bg-velvet-1 p-1" role="tablist" aria-label="שקפי התוצאות">
-              {([['winners', 'הזוכים'], ['values', 'מה הקבוצה מעריכה']] as const).map(([id, label]) => (
+              {SLIDES.map(([id, label]) => (
                 <button
                   key={id}
                   type="button"
@@ -305,11 +318,11 @@ export default function AllocationDashboard({ room, traits, drawerOpen, onDrawer
         {phase === 'closed' && (
           <div className="grid min-h-0 flex-1 grid-rows-[104px_minmax(0,1fr)] gap-y-[22px] pt-[22px]">
             <h1 className="m-0 self-end font-display text-[112px] font-black leading-none tracking-[-.02em] text-ivory">
-              {slide === 'winners' ? 'הזוכים' : 'מה הקבוצה מעריכה'}
+              {SLIDE_TITLE[slide]}
             </h1>
-            {slide === 'winners'
-              ? <WinnersBoard results={inOrder} replayKey={replay} />
-              : <ValuesSlide ranked={ranked} replayKey={replay} />}
+            {slide === 'winners' && <WinnersBoard results={inOrder} replayKey={replay} />}
+            {slide === 'values' && <ValuesSlide ranked={ranked} replayKey={replay} />}
+            {slide === 'chart' && <BudgetChart ranked={ranked} replayKey={replay} />}
           </div>
         )}
       </div>

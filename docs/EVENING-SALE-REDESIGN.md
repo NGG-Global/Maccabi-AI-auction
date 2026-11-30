@@ -94,6 +94,26 @@ from the form state).
 - Not verified here: the end-to-end realtime flow against Supabase (no backend in
   this environment). Run the pre-event checklist with two browsers before an event.
 
+## Client feedback round (30.11.2026)
+
+- **"מה הקבוצה מעריכה" showed 9 of 10.** The podium (404px) plus a 7-row table
+  (44 + 7 × 52px) needed 822px of a 756px slide area, so the last row was clipped.
+  The podium is now 340px (bars 136 / 94 / 62) and table rows size themselves to
+  the space left (52px max, 36px text for 10 statements, smaller past that).
+- **Third results slide, "איך חולק התקציב".** Every statement as a column, ranked
+  by total allocated, the total on each cap, one colour (single series). Past 12
+  statements it is drawn as horizontal rows. The arrow keys step through the three
+  slides (left = next).
+- **No lot numbers on "הזוכים"** or on the phone's won cards.
+- **Allocation is sent only by "שליחת ההצעות".** The auto-save is gone, so the
+  "שלחו" count on the projector moves only on a real send. An unsent draft is kept
+  in localStorage (`auction:draft:<room>:<participant>`) and restored after a reload
+  if it still matches the open rounds; it never counts as sent.
+- **No rules on the phones.** The facilitator explains them; the join screen is the
+  room brand and the name field, the waiting screens are one line.
+- **Phone results after close:** won statements first, then a visible "הצעת ולא
+  זכית" list (my amount and the winning amount), no longer folded away.
+
 ## Run locally
 
 ```
