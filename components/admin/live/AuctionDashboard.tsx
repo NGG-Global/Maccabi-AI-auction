@@ -3,6 +3,7 @@
 import { useEffect, useState, useCallback, useRef, useMemo } from 'react'
 import { createClient } from '@/lib/supabase/browser'
 import { DB_SCHEMA } from '@/lib/supabase/schema'
+import { throttle, watchForMissedChanges } from '@/lib/realtime/sync'
 import type { Room, AuctionRound, Trait, Bid, Participant } from '@/lib/types'
 import { EMBED, ROUND_SELECT } from '@/lib/supabase/embeds'
 import { useRoundTimer } from '@/lib/hooks/useRoundTimer'
@@ -91,11 +92,12 @@ export default function AuctionDashboard({ room, traits, initialRound, drawerOpe
     const { data } = await supabase
       .from('bids')
       .select(`*, ${EMBED.bidParticipant}`)
+      .eq('room_id', room.id)
       .eq('round_id', roundId)
       .order('amount', { ascending: false })
       .order('updated_at', { ascending: true }) // same order as the tie-break: first to reach the amount leads
     setBids((data ?? []) as BidRow[])
-  }, [supabase])
+  }, [supabase, room.id])
 
   const fetchPeople = useCallback(async () => {
     const { data } = await supabase
@@ -149,28 +151,31 @@ export default function AuctionDashboard({ room, traits, initialRound, drawerOpe
       if (initialRound) fetchBids(initialRound.id)
     }, 0)
 
-    // Throttle timer — coalesce rapid bid events into a single fetch without
-    // letting a continuous stream of bids postpone the refresh indefinitely
-    let bidsTimer: ReturnType<typeof setTimeout> | null = null
-    const debouncedFetchBids = () => {
-      if (bidsTimer) return
-      bidsTimer = setTimeout(() => {
-        bidsTimer = null
-        if (currentRoundRef.current) fetchBids(currentRoundRef.current.id)
-      }, 250)
-    }
+    // One fetch per burst, without letting a steady stream postpone it.
+    // A room scanning the QR together sends ~100 participant events, and
+    // a reset or an open touches several traits and rounds at once.
+    const bidsRefresh = throttle(() => { if (currentRoundRef.current) fetchBids(currentRoundRef.current.id) }, 250)
+    const roundRefresh = throttle(refreshRound, 150)
+    const peopleRefresh = throttle(fetchPeople, 400)
+    const traitsRefresh = throttle(fetchTraits, 250)
+    // A dropped connection or a hidden tab misses changes: read again.
+    const missed = watchForMissedChanges(() => { roundRefresh.run(); peopleRefresh.run(); traitsRefresh.run() })
 
     const channel = supabase
       .channel(`admin-controls-${room.id}`)
-      .on('postgres_changes', { event: '*', schema: DB_SCHEMA, table: 'bids', filter: `room_id=eq.${room.id}` }, debouncedFetchBids)
-      .on('postgres_changes', { event: '*', schema: DB_SCHEMA, table: 'auction_rounds', filter: `room_id=eq.${room.id}` }, refreshRound)
-      .on('postgres_changes', { event: '*', schema: DB_SCHEMA, table: 'participants', filter: `room_id=eq.${room.id}` }, fetchPeople)
-      .on('postgres_changes', { event: '*', schema: DB_SCHEMA, table: 'traits', filter: `room_id=eq.${room.id}` }, fetchTraits)
-      .subscribe()
+      .on('postgres_changes', { event: '*', schema: DB_SCHEMA, table: 'bids', filter: `room_id=eq.${room.id}` }, bidsRefresh.run)
+      .on('postgres_changes', { event: '*', schema: DB_SCHEMA, table: 'auction_rounds', filter: `room_id=eq.${room.id}` }, roundRefresh.run)
+      .on('postgres_changes', { event: '*', schema: DB_SCHEMA, table: 'participants', filter: `room_id=eq.${room.id}` }, peopleRefresh.run)
+      .on('postgres_changes', { event: '*', schema: DB_SCHEMA, table: 'traits', filter: `room_id=eq.${room.id}` }, traitsRefresh.run)
+      .subscribe(missed.onStatus)
 
     return () => {
       clearTimeout(first)
-      if (bidsTimer) clearTimeout(bidsTimer)
+      bidsRefresh.cancel()
+      roundRefresh.cancel()
+      peopleRefresh.cancel()
+      traitsRefresh.cancel()
+      missed.stop()
       timers.forEach(clearTimeout)
       supabase.removeChannel(channel)
     }

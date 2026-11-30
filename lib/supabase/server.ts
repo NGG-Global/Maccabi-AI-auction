@@ -29,11 +29,26 @@ export async function createClient() {
   )
 }
 
-/** Service-role client that bypasses RLS. Server-side only. Never import in client components. */
-export function createServiceRoleClient() {
+function makeServiceRoleClient() {
   return createServiceClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.SUPABASE_SERVICE_ROLE_KEY!,
-    { db: { schema: DB_SCHEMA } }
+    {
+      db: { schema: DB_SCHEMA },
+      // No user session on the server: nothing to store, refresh or detect.
+      auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+    }
   )
+}
+
+let serviceRoleClient: ReturnType<typeof makeServiceRoleClient> | null = null
+
+/**
+ * Service-role client that bypasses RLS. Server-side only. Never import in
+ * client components. It holds no per-user state, so one instance is reused
+ * across requests on a warm server instead of being rebuilt for every bid.
+ */
+export function createServiceRoleClient() {
+  serviceRoleClient ??= makeServiceRoleClient()
+  return serviceRoleClient
 }

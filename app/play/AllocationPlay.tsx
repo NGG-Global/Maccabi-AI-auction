@@ -5,6 +5,7 @@ import { createClient } from '@/lib/supabase/browser'
 import { DB_SCHEMA } from '@/lib/supabase/schema'
 import type { AuctionRound, Participant, PublicRoom } from '@/lib/types'
 import { EMBED } from '@/lib/supabase/embeds'
+import { throttle, watchForMissedChanges } from '@/lib/realtime/sync'
 import {
   checkAllocationDraft,
   draftToPayload,
@@ -168,26 +169,24 @@ export default function AllocationPlay({ room, participantId, sessionToken }: Pr
     // Deferred a tick so the first load never sets state inside the effect itself.
     const first = setTimeout(() => fetchState(), 0)
 
-    // Throttle: at most one refresh per 300 ms, and a burst cannot postpone it.
-    let refreshTimer: ReturnType<typeof setTimeout> | null = null
-    const scheduleRefresh = () => {
-      if (refreshTimer) return
-      refreshTimer = setTimeout(() => {
-        refreshTimer = null
-        fetchState()
-      }, 300)
-    }
+    // One refresh per burst, and a burst cannot postpone it. Closing the
+    // allocation changes every round and every wallet at once, so the
+    // random spread keeps ~100 phones from reloading in the same instant.
+    const refresh = throttle(fetchState, 200, 600)
+    // A locked screen or a dropped connection misses changes: read again.
+    const missed = watchForMissedChanges(refresh.run)
 
     // Only this participant's own rows and the room's rounds — the phone
     // never needs anyone else's allocation.
     const channel = supabase.channel(`play-allocation-${participantId}`)
-      .on('postgres_changes', { event: '*', schema: DB_SCHEMA, table: 'auction_rounds', filter: `room_id=eq.${room.id}` }, scheduleRefresh)
-      .on('postgres_changes', { event: '*', schema: DB_SCHEMA, table: 'participants', filter: `id=eq.${participantId}` }, scheduleRefresh)
-      .on('postgres_changes', { event: '*', schema: DB_SCHEMA, table: 'bids', filter: `participant_id=eq.${participantId}` }, scheduleRefresh)
-      .subscribe()
+      .on('postgres_changes', { event: '*', schema: DB_SCHEMA, table: 'auction_rounds', filter: `room_id=eq.${room.id}` }, refresh.run)
+      .on('postgres_changes', { event: '*', schema: DB_SCHEMA, table: 'participants', filter: `id=eq.${participantId}` }, refresh.run)
+      .on('postgres_changes', { event: '*', schema: DB_SCHEMA, table: 'bids', filter: `participant_id=eq.${participantId}` }, refresh.run)
+      .subscribe(missed.onStatus)
     return () => {
       clearTimeout(first)
-      if (refreshTimer) clearTimeout(refreshTimer)
+      refresh.cancel()
+      missed.stop()
       supabase.removeChannel(channel)
     }
   }, [supabase, participantId, room.id, fetchState])

@@ -6,6 +6,7 @@ import { DB_SCHEMA } from '@/lib/supabase/schema'
 import type { AuctionRound, Participant, Bid, PublicRoom } from '@/lib/types'
 import { ROUND_SELECT } from '@/lib/supabase/embeds'
 import { useRoundTimer } from '@/lib/hooks/useRoundTimer'
+import { throttle, watchForMissedChanges } from '@/lib/realtime/sync'
 import { PlaySkeleton, PlayError, PhoneShell } from './PlayShell'
 import WalletBar from '@/components/game/WalletBar'
 import LotTicket from '@/components/game/LotTicket'
@@ -169,38 +170,29 @@ export default function AuctionPlay({ room, participantId, sessionToken }: Props
     // Deferred a tick so the first load never sets state inside the effect itself.
     const first = setTimeout(() => fetchState(participantId), 0)
 
-    // Each kind of change refreshes only what it affects. With ~100 phones,
-    // a bid elsewhere in the room used to cost every phone a full reload
-    // (3 queries + the participant list); now it is one small RPC, at most
-    // twice a second, and a steady stream of bids cannot postpone it.
-    let statsTimer: ReturnType<typeof setTimeout> | null = null
-    const scheduleStats = () => {
-      if (statsTimer) return
-      statsTimer = setTimeout(() => {
-        statsTimer = null
-        const round = currentRoundRef.current
-        if (round?.status === 'open') fetchRoundStats(round.id, room.id, participantId)
-      }, 500)
-    }
-    let stateTimer: ReturnType<typeof setTimeout> | null = null
-    const scheduleState = () => {
-      if (stateTimer) return
-      stateTimer = setTimeout(() => {
-        stateTimer = null
-        fetchState(participantId)
-      }, 300)
-    }
+    // Each kind of change refreshes only what it affects. A bid elsewhere
+    // in the room costs this phone one small RPC, at most once per burst,
+    // and a steady stream of bids cannot postpone it. The random spread
+    // keeps ~100 phones from calling it in the same instant.
+    const stats = throttle(() => {
+      const round = currentRoundRef.current
+      if (round?.status === 'open') fetchRoundStats(round.id, room.id, participantId)
+    }, 300, 400)
+    const state = throttle(() => fetchState(participantId), 200, 500)
+    // A locked screen or a dropped connection misses changes: read again.
+    const missed = watchForMissedChanges(state.run)
 
     // Only this room's rounds and bids reach this phone.
     const channel = supabase.channel(`play-${room.id}-${participantId}`)
-      .on('postgres_changes', { event: '*', schema: DB_SCHEMA, table: 'auction_rounds', filter: `room_id=eq.${room.id}` }, scheduleState)
-      .on('postgres_changes', { event: '*', schema: DB_SCHEMA, table: 'bids', filter: `room_id=eq.${room.id}` }, scheduleStats)
+      .on('postgres_changes', { event: '*', schema: DB_SCHEMA, table: 'auction_rounds', filter: `room_id=eq.${room.id}` }, state.run)
+      .on('postgres_changes', { event: '*', schema: DB_SCHEMA, table: 'bids', filter: `room_id=eq.${room.id}` }, stats.run)
       .on('postgres_changes', { event: '*', schema: DB_SCHEMA, table: 'participants', filter: `id=eq.${participantId}` }, () => fetchParticipant(participantId))
-      .subscribe()
+      .subscribe(missed.onStatus)
     return () => {
       clearTimeout(first)
-      if (statsTimer) clearTimeout(statsTimer)
-      if (stateTimer) clearTimeout(stateTimer)
+      stats.cancel()
+      state.cancel()
+      missed.stop()
       supabase.removeChannel(channel)
     }
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
