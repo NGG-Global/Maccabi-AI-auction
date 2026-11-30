@@ -312,6 +312,10 @@ export function useAdminRealtimeAnalytics(
       }, 250)
     }
 
+    // realtime-js reports SUBSCRIBED again after every re-join; changes made
+    // while the connection was down never arrive, so read everything again.
+    let joined = false
+
     // Every subscription is filtered to this room (bids carry room_id since
     // migration 010), so other rooms' traffic never reaches this screen.
     const channel = supabase
@@ -335,6 +339,8 @@ export function useAdminRealtimeAnalytics(
         if (!mountedRef.current) return
         if (status === 'SUBSCRIBED') {
           setConnectionStatus('connected')
+          if (joined) fetchAll().catch(() => {})
+          joined = true
         } else if (status === 'TIMED_OUT' || status === 'CHANNEL_ERROR') {
           setConnectionStatus('error')
           fetchAll().catch(() => {

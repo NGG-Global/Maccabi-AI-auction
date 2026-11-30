@@ -11,11 +11,14 @@ const fredoka = Fredoka({
   display: 'swap',
 })
 
+// Heebo only covers glyphs Fredoka lacks, so it is not preloaded: phones
+// download it only if a page needs it (saves ~42 KB per phone on join).
 const heebo = Heebo({
   subsets: ['hebrew', 'latin'],
   weight: ['400', '500', '600', '700'],
   variable: '--font-heebo',
   display: 'swap',
+  preload: false,
 })
 
 export const metadata: Metadata = {

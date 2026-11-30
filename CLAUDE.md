@@ -44,7 +44,7 @@ DB functions (migrations 008–010): `open_allocation`, `submit_allocation`, `cl
 - PostgREST embeds must use the FK hints in `lib/supabase/embeds.ts` (child tables have two FKs to the same parent since 010).
 - All sensitive mutations verify authorization server-side.
 - Round close is atomic and idempotent — use `SELECT FOR UPDATE` / status guard.
-- Realtime is for UI responsiveness only; DB is the source of truth.
+- Realtime is for UI responsiveness only; DB is the source of truth. Re-read through `lib/realtime/sync.ts` (throttle every refresh; resync on re-join and on page visible).
 
 ## Stack
 
@@ -90,6 +90,7 @@ lib/
   supabase/                # browser/server clients, schema, embeds (FK hints)
   game/                    # winner selection, allocation, analytics (pure functions)
   hooks/                   # realtime analytics, round timer
+  realtime/                # when screens re-read: throttle with spread, resync after a missed connection
   participant-session.ts   # per-room localStorage on the phone
   types.ts                 # shared DB types
 proxy.ts                   # gate for /admin and /api/admin
