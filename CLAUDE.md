@@ -4,10 +4,10 @@
 
 Live real-time auction game for in-person leadership workshops (~100 participants per room).
 
-A multi-room platform (migration 010): NGG staff sign in at `/admin`, create **rooms** (`auction.rooms`: title, client, logo, game mode, starting coins, step per click `bid_step`, statements) and run each room as a separate live event with its own projected screen at `/admin/rooms/[id]/live` and its own join QR (`/join?room=<slug>`).
+A multi-room platform (migration 010): NGG staff sign in at `/admin`, create **rooms** (`auction.rooms`: title, client, logo, game mode, starting coins, step per click `bid_step`, language `locale`, statements) and run each room as a separate live event with its own projected screen at `/admin/rooms/[id]/live` and its own join QR (`/join?room=<slug>`).
 
 Two interfaces:
-1. Participant — mobile phone, Hebrew RTL
+1. Participant — mobile phone, Hebrew RTL or English LTR (the room's language)
 2. Facilitator/Admin — laptop dashboard, which is also the display projected to the room (includes the join QR code)
 
 Core rule: Every participant starts with the room's `starting_coins`. Each round auctions one leadership statement (trait). Participants bid or raise while open. When the facilitator closes a round, only the winner pays their bid; everyone else keeps their coins. Highest bid wins; a tie goes to whoever reached that amount first (earliest `updated_at`).
@@ -64,7 +64,9 @@ The NGG apps share one Supabase project, each in its own Postgres schema; this a
 
 ## UI language
 
-- End-user UI: Hebrew, RTL (`dir="rtl"`)
+- A room runs in Hebrew (RTL) or English (LTR): `rooms.locale`, migration 014, set in the room form and changeable at any time (presentation only). Its phones, join page and projected screen follow it; the staff screens follow the `ngg_staff_locale` cookie (language switch in the header).
+- Every user-visible string goes through a dictionary in `lib/i18n/dict/` with a Hebrew and an English half; never hard-code UI text or `dir="rtl"`. Use logical Tailwind classes (`ms-`, `pe-`, `start-`, `rounded-e`…). Pages send `localeHeaders(locale)` with API calls; routes answer in `requestLocale(req)`. See `docs/I18N.md` (rules and glossary).
+- Statements are typed by the facilitator in the room's language; nothing is machine-translated. The four category values stay stored in Hebrew; only their labels are translated.
 - Code, variables, DB, internal docs: English
 
 ## Repo structure
@@ -90,16 +92,18 @@ lib/
   supabase/                # browser/server clients, schema, embeds (FK hints)
   game/                    # winner selection, allocation, analytics (pure functions)
   hooks/                   # realtime analytics, round timer
+  i18n/                    # locale helpers, provider/hooks, server helpers, dict/ (he + en per area)
   realtime/                # when screens re-read: throttle with spread, resync after a missed connection
   participant-session.ts   # per-room localStorage on the phone
   types.ts                 # shared DB types
 proxy.ts                   # gate for /admin and /api/admin
-supabase/migrations/       # numbered SQL migration files (010 = rooms, 013 = bid_step)
+supabase/migrations/       # numbered SQL migration files (010 = rooms, 013 = bid_step, 014 = locale)
 supabase/seed.sql
 scripts/create-logo-bucket.mjs
 scripts/test-db/           # local Postgres bootstrap for the integration tests
 tests/unit, tests/integration
 docs/PRE-EVENT-CHECKLIST.md
+docs/I18N.md               # languages: how it works, RTL/LTR rules, glossary
 ```
 
 ## Definition of done
