@@ -1,7 +1,7 @@
 interface Props {
-  /** The sticker line ("נמכר", "נמכר לך", "לא נמכרה"). */
+  /** The sticker line ("Sold", "Sold to you", "Unsold"), in the room's language. */
   text: string
-  /** The smaller line under it ("לנועה"). */
+  /** The smaller line under it ("To Noa"). */
   sub?: string
   size?: 'projector' | 'phone' | 'queue'
   /** Play the slam animation (projector strike). Otherwise the sticker is simply shown. */

@@ -20,7 +20,11 @@ import Stepper from '@/components/game/Stepper'
 import CoinIcon from '@/components/game/CoinIcon'
 import ParticipantMark from '@/components/game/ParticipantMark'
 import { CTA, btnClass } from '@/components/game/ui'
-import { UNIT_LABEL, defaultBidStep, fmt } from '@/components/game/units'
+import { defaultBidStep, fmt } from '@/components/game/units'
+import { useLocale } from '@/lib/i18n/client'
+import { localeHeaders } from '@/lib/i18n/locale'
+import { commonDict } from '@/lib/i18n/dict/common'
+import { playDict, type PlayErrorKey } from '@/lib/i18n/dict/play'
 
 interface Props {
   room: PublicRoom
@@ -31,7 +35,7 @@ interface Props {
 type SaveState = 'idle' | 'saving' | 'saved' | 'error'
 
 /*
- * The unsent split lives only on this phone until "שליחת ההצעות": nothing
+ * The unsent split lives only on this phone until "Send bids": nothing
  * reaches the server (and the projected count) before the participant
  * sends. It is kept in localStorage so a refresh does not lose it.
  */
@@ -67,16 +71,21 @@ function writeStoredDraft(key: string, draft: Record<string, string> | null): vo
  * their own split; group results appear on the facilitator screen.
  */
 export default function AllocationPlay({ room, participantId, sessionToken }: Props) {
+  const locale = useLocale()
+  const t = playDict[locale]
+  const a = t.allocation
+  const common = commonDict[locale]
+  const unit = common.unit
   const supabase = useMemo(() => createClient(), [])
   const [participant, setParticipant] = useState<Participant | null>(null)
   const [rounds, setRounds] = useState<AuctionRound[]>([])
   const [saved, setSaved] = useState<Record<string, number>>({})
   const [draft, setDraft] = useState<Record<string, string>>({})
   const [loading, setLoading] = useState(true)
-  const [loadError, setLoadError] = useState<string | null>(null)
+  const [loadError, setLoadError] = useState<PlayErrorKey | null>(null)
   const [saveState, setSaveState] = useState<SaveState>('idle')
   const [saveError, setSaveError] = useState<string | null>(null)
-  // After "שליחת ההצעות" the phone shows the sent screen until the next edit.
+  // After "Send bids" the phone shows the sent screen until the next edit.
   const [sentView, setSentView] = useState(false)
 
   const fetchSeqRef = useRef(0)
@@ -100,8 +109,8 @@ export default function AllocationPlay({ room, participantId, sessionToken }: Pr
   const check = useMemo(() => {
     const scoped: Record<string, string> = {}
     for (const r of openRounds) scoped[r.id] = draft[r.id] ?? ''
-    return checkAllocationDraft(scoped, balance)
-  }, [openRounds, draft, balance])
+    return checkAllocationDraft(scoped, balance, locale)
+  }, [openRounds, draft, balance, locale])
 
   useEffect(() => { draftRef.current = draft }, [draft])
   useEffect(() => { dirtyRef.current = dirty }, [dirty])
@@ -122,12 +131,12 @@ export default function AllocationPlay({ room, participantId, sessionToken }: Pr
     ])
     if (seq !== fetchSeqRef.current) return
     if (pErr || rErr) {
-      setLoadError('שגיאה בטעינת הנתונים. רעננו את הדף.')
+      setLoadError('loadFailed')
       setLoading(false)
       return
     }
     if (!p) {
-      setLoadError('המשתתף לא נמצא (ייתכן שהסשן אופס). סרקו את קוד ה־QR והירשמו מחדש.')
+      setLoadError('participantGone')
       setLoading(false)
       return
     }
@@ -212,13 +221,13 @@ export default function AllocationPlay({ room, participantId, sessionToken }: Pr
         try {
           const res = await fetch('/api/allocation/submit', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: { 'Content-Type': 'application/json', ...localeHeaders(locale) },
             body: JSON.stringify({ sessionToken, roomId: room.id, allocations: payload }),
           })
           const data = await res.json().catch(() => ({}))
           if (!res.ok) {
             setSaveState('error')
-            setSaveError(data.error ?? 'שגיאה בשליחה')
+            setSaveError(data.error ?? a.sendFailed)
             if (data.code === 'allocation_not_open') fetchState()
             return false
           }
@@ -227,7 +236,7 @@ export default function AllocationPlay({ room, participantId, sessionToken }: Pr
           ok = true
         } catch {
           setSaveState('error')
-          setSaveError('שגיאת רשת. נסו שוב.')
+          setSaveError(common.networkError)
           return false
         }
       } while (pendingSaveRef.current)
@@ -235,7 +244,7 @@ export default function AllocationPlay({ room, participantId, sessionToken }: Pr
       savingRef.current = false
     }
     return ok
-  }, [fetchState, sessionToken, room.id])
+  }, [fetchState, sessionToken, room.id, locale, a, common])
 
   // Keep the unsent split on this phone; drop it once it matches what was sent.
   useEffect(() => {
@@ -265,7 +274,7 @@ export default function AllocationPlay({ room, participantId, sessionToken }: Pr
   }
 
   if (loading) return <PlaySkeleton />
-  if (loadError || !participant) return <PlayError message={loadError ?? 'שגיאה לא צפויה'} />
+  if (loadError || !participant) return <PlayError message={t.errors[loadError ?? 'unexpected']} />
 
   const totalSaved = Object.values(saved).reduce((s, v) => s + v, 0)
   const usedCount = Object.values(saved).filter(v => v > 0).length
@@ -275,10 +284,10 @@ export default function AllocationPlay({ room, participantId, sessionToken }: Pr
 
   const statusLine =
     check.error ? <span className="font-semibold text-error">{check.error}</span>
-    : saveState === 'saving' ? <span className="text-ink-3">שולחים…</span>
+    : saveState === 'saving' ? <span className="text-ink-3">{t.sending}</span>
     : saveState === 'error' ? <span className="font-semibold text-error">{saveError}</span>
-    : dirty && totalSaved > 0 ? <span className="font-semibold text-tomato-text">יש שינויים שעוד לא נשלחו</span>
-    : !dirty && totalSaved > 0 ? <span className="text-ink-3">ההצעות נשלחו</span>
+    : dirty && totalSaved > 0 ? <span className="font-semibold text-tomato-text">{a.unsentChanges}</span>
+    : !dirty && totalSaved > 0 ? <span className="text-ink-3">{a.bidsSent}</span>
     : null
 
   const footer = phase === 'open' && !sentView ? (
@@ -290,7 +299,7 @@ export default function AllocationPlay({ room, participantId, sessionToken }: Pr
         disabled={!check.valid || check.total === 0 || saveState === 'saving' || (!dirty && totalSaved > 0)}
         className={CTA}
       >
-        {saveState === 'saving' ? 'שולחים…' : check.total === 0 ? `חלקו לפחות ${fmt(STEP)}` : !dirty && totalSaved > 0 ? 'ההצעות נשלחו' : 'שליחת ההצעות'}
+        {saveState === 'saving' ? t.sending : check.total === 0 ? a.allocateAtLeast(fmt(STEP)) : !dirty && totalSaved > 0 ? a.bidsSent : a.sendBids}
       </button>
     </>
   ) : undefined
@@ -303,14 +312,14 @@ export default function AllocationPlay({ room, participantId, sessionToken }: Pr
             <ParticipantMark name={participant.display_name} size={30} tone="ink" />
             {participant.display_name}
           </span>
-          <span className="text-[14px] text-ink-3">המכירה נסגרה</span>
+          <span className="text-[14px] text-ink-3">{a.saleClosed}</span>
         </div>
       ) : (
         <WalletBar
           remaining={remainingLive}
           total={room.starting_coins}
-          unitLabel={UNIT_LABEL}
-          label="נשארו לך לחלק"
+          unitLabel={unit}
+          label={a.walletLabel}
           name={participant.display_name}
         />
       )}
@@ -319,8 +328,8 @@ export default function AllocationPlay({ room, participantId, sessionToken }: Pr
       {phase === 'waiting' && (
         <div className="gm-fade flex flex-1 flex-col justify-center gap-6 py-6">
           <div className="text-center">
-            <p className="m-0 text-[34px] font-bold leading-tight text-ink">ממתינים לפתיחת המכירה</p>
-            <p className="mt-2 mb-0 text-[17px] text-ink-2">כל הפריטים ייפתחו יחד</p>
+            <p className="m-0 text-[34px] font-bold leading-tight text-ink">{a.waitingTitle}</p>
+            <p className="mt-2 mb-0 text-[17px] text-ink-2">{a.allOpenTogether}</p>
           </div>
         </div>
       )}
@@ -347,13 +356,13 @@ export default function AllocationPlay({ room, participantId, sessionToken }: Pr
                   value={amount}
                   inputValue={raw ? fmt(amount) : ''}
                   onInput={v => setAmount(r.id, v)}
-                  inputLabel={`${UNIT_LABEL} עבור ${title}`}
+                  inputLabel={a.amountFor(unit, title)}
                   onDown={() => step(r.id, -STEP)}
                   onUp={() => step(r.id, STEP)}
                   downDisabled={!has}
                   upDisabled={check.remaining < STEP}
-                  downLabel={`הורדת ${fmt(STEP)} ${UNIT_LABEL} מ${title}`}
-                  upLabel={`הוספת ${fmt(STEP)} ${UNIT_LABEL} ל${title}`}
+                  downLabel={a.removeFrom(fmt(STEP), unit, title)}
+                  upLabel={a.addTo(fmt(STEP), unit, title)}
                   className="w-[190px] shrink-0"
                 />
               </div>
@@ -367,17 +376,17 @@ export default function AllocationPlay({ room, participantId, sessionToken }: Pr
         <div className="gm-fade flex flex-1 flex-col items-center justify-center gap-0 px-6 py-6 text-center">
           <span className="gm-pop relative inline-block" aria-hidden="true">
             <CoinIcon stack size={132} />
-            <span className="absolute -bottom-1 -left-1.5 flex h-12 w-12 items-center justify-center rounded-full border-[3px] border-ink bg-leaf text-ink">
+            <span className="absolute -bottom-1 -end-1.5 flex h-12 w-12 items-center justify-center rounded-full border-[3px] border-ink bg-leaf text-ink">
               <svg viewBox="0 0 24 24" fill="none" className="h-[26px] w-[26px]"><path d="M6 12.5l4 4 8-9" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" /></svg>
             </span>
           </span>
-          <h4 className="mt-8 mb-2 text-[38px] font-bold leading-none text-ink">ההצעות נשלחו</h4>
+          <h4 className="mt-8 mb-2 text-[38px] font-bold leading-none text-ink">{a.bidsSent}</h4>
           <p className="m-0 text-[20px] leading-[1.45] text-ink-2">
-            חילקת <span className="num">{fmt(totalSaved)}</span> בין {usedCount} {usedCount === 1 ? 'פריט' : 'פריטים'}.
+            {a.youAllocated(<span className="num">{fmt(totalSaved)}</span>, usedCount)}
           </p>
-          <p className="mt-[14px] mb-0 text-[15px] text-ink-3">התוצאה תופיע כאן כשהמנחה תסגור את המכירה.</p>
+          <p className="mt-[14px] mb-0 text-[15px] text-ink-3">{a.resultWhenClosed}</p>
           <button type="button" onClick={() => setSentView(false)} className={btnClass('secondary', 'md', 'mt-8 h-14 px-8 text-[17px]')}>
-            שינוי ההצעות
+            {a.changeBids}
           </button>
         </div>
       )}
@@ -387,8 +396,8 @@ export default function AllocationPlay({ room, participantId, sessionToken }: Pr
         <div className="gm-rise flex flex-1 flex-col gap-[14px]">
           <h2 className="m-0 mx-1 text-[38px] font-bold leading-[1.05] text-ink">
             {wonRounds.length > 0
-              ? <>זכית ב־<span className="num">{wonRounds.length}</span> {wonRounds.length === 1 ? 'פריט' : 'פריטים'}</>
-              : 'המכירה נסגרה'}
+              ? t.wonItems(<span className="num">{wonRounds.length}</span>, wonRounds.length)
+              : a.saleClosed}
           </h2>
 
           {wonRounds.length > 0 ? (
@@ -402,7 +411,7 @@ export default function AllocationPlay({ room, participantId, sessionToken }: Pr
                     </div>
                     <div className="h-[6px] bg-sun" />
                     <div className="flex items-center justify-between px-[18px] pb-4 pt-3 text-[17px] text-ink-3">
-                      <span>{others.length > 0 ? `זכייה משותפת עם ${others.join(', ')}` : 'ההקצאה שלך'}</span>
+                      <span>{others.length > 0 ? t.sharedWinWith(others.join(', ')) : t.yourAllocation}</span>
                       <b className="num text-[30px] text-ink">{fmt(saved[r.id] ?? r.winning_bid_amount ?? 0)}</b>
                     </div>
                   </div>
@@ -411,15 +420,13 @@ export default function AllocationPlay({ room, participantId, sessionToken }: Pr
             </div>
           ) : (
             <p className="m-0 mx-1 text-[19px] leading-[1.45] text-ink-2">
-              {totalSaved > 0
-                ? 'הפעם ההקצאות שלך לא היו הגבוהות ביותר. המטבעות שהקצית ירדו מהיתרה.'
-                : 'לא הקצית מטבעות במכירה הזאת, והיתרה נשארה מלאה.'}
+              {totalSaved > 0 ? a.notHighest : a.allocatedNothing}
             </p>
           )}
 
           {lostRounds.length > 0 && (
             <div className="rounded-[18px] border-[2.5px] border-ink bg-card px-4 py-3">
-              <p className="m-0 mb-2 text-[18px] font-bold text-ink">הצעות שלא זכו</p>
+              <p className="m-0 mb-2 text-[18px] font-bold text-ink">{t.bidsThatLost}</p>
               <ul className="m-0 flex list-none flex-col gap-2 p-0">
                 {lostRounds.map(r => (
                   <li key={r.id} className="flex items-baseline justify-between gap-3 text-[17px]">
@@ -435,13 +442,13 @@ export default function AllocationPlay({ room, participantId, sessionToken }: Pr
             variant="tint"
             remaining={balance}
             total={room.starting_coins}
-            unitLabel={UNIT_LABEL}
-            label="נשאר לך"
+            unitLabel={unit}
+            label={t.remainingBalance}
             className="mt-auto"
           />
           <p className="m-0 text-center text-[14px]">
             <a href={`/profile?room=${encodeURIComponent(room.slug)}`} className="text-ink-3 underline decoration-ink/30 underline-offset-4 transition-colors hover:text-ink">
-              הפרופיל האישי שלכם
+              {t.profileLink}
             </a>
           </p>
         </div>

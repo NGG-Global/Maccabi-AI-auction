@@ -1,5 +1,6 @@
 'use client'
 
+import { useDir } from '@/lib/i18n/client'
 import CoinIcon from './CoinIcon'
 
 interface Props {
@@ -12,7 +13,7 @@ interface Props {
   upLabel: string
   /** 64px round buttons (auction) or 52px (allocation rows). */
   size?: 'lg' | 'sm'
-  /** Optional caption under the value (auction: "ההצעה שלך"). */
+  /** Optional caption under the value (auction: "Your bid"). */
   caption?: string
   /** An editable value: the number becomes a numeric input. */
   inputValue?: string
@@ -35,19 +36,24 @@ function Plus({ className }: { className: string }) {
   return <svg viewBox="0 0 24 24" fill="none" aria-hidden="true" className={className}><path d="M5 12h14M12 5v14" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" /></svg>
 }
 
-/** −, value, +. Round white buttons with an ink outline and a hard shadow. The row is LTR so the number reads naturally. */
+/**
+ * −, value, +. Round white buttons with an ink outline and a hard shadow.
+ * The row is LTR in both languages, like a number line: − on the left,
+ * + on the right. The value column follows the page's direction.
+ */
 export default function Stepper({
   value, onDown, onUp, downDisabled, upDisabled, downLabel, upLabel, size = 'lg', caption,
   inputValue, onInput, inputLabel, coin = size === 'lg', className,
 }: Props) {
   const btn = `${BTN[size]} press-sm inline-flex shrink-0 items-center justify-center rounded-full border-ink bg-card text-ink disabled:opacity-35`
   const editable = typeof inputValue === 'string' && onInput
+  const dir = useDir()
   return (
     <div dir="ltr" className={`flex items-center justify-between gap-2 ${className ?? ''}`}>
       <button type="button" onClick={onDown} disabled={downDisabled} aria-label={downLabel} className={btn}>
         <Minus className={ICON[size]} />
       </button>
-      <div dir="rtl" className="flex min-w-0 flex-1 flex-col items-center">
+      <div dir={dir} className="flex min-w-0 flex-1 flex-col items-center">
         <span className="inline-flex items-center gap-2">
           {coin && <CoinIcon size={28} />}
           {editable ? (

@@ -1,11 +1,15 @@
+import { commonDict } from '@/lib/i18n/dict/common'
+
 /**
  * Budget wording for the "Evening Sale" UI.
  *
  * The step per click is a room setting (`rooms.bid_step`, migration 013).
  * A per-room unit (coins | ₪) is still pending a decision, so every room
- * shows "מטבעות".
+ * shows coins: `commonDict[locale].unit`.
  */
-export const UNIT_LABEL = 'מטבעות'
+
+/** @deprecated The Hebrew unit only. Use `commonDict[locale].unit` (`useT(commonDict).unit`). */
+export const UNIT_LABEL = commonDict.he.unit
 
 /** The step a room gets when none was set: 10 in auction mode, 50 in allocation mode. */
 export function defaultBidStep(mode: 'auction' | 'allocation', coins: number): number {

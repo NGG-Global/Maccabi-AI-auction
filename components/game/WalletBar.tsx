@@ -1,5 +1,7 @@
 'use client'
 
+import { useT } from '@/lib/i18n/client'
+import { gameDict } from '@/lib/i18n/dict/game'
 import CoinIcon from './CoinIcon'
 import NumberRoller from './NumberRoller'
 import ParticipantMark from './ParticipantMark'
@@ -9,7 +11,7 @@ interface Props {
   remaining: number
   total: number
   unitLabel: string
-  /** "נשארו לך" (auction) or "נשארו לך לחלק" (allocation). */
+  /** "Left to spend" (auction) or "Left to allocate" (allocation), in the room's language. */
   label: string
   name?: string | null
   /** `card` (white) or `tint` (the sunflower tint, for the result screen). */
@@ -20,9 +22,12 @@ interface Props {
 /**
  * The single wallet row at the top of the phone: coin, label + rolling
  * number + unit, the participant's token and name, and a 7px sunflower
- * meter of remaining / total anchored to the start edge.
+ * meter of remaining / total anchored to the start edge (the fill is a
+ * block in the page's direction, so it starts right in Hebrew, left in
+ * English).
  */
 export default function WalletBar({ remaining, total, unitLabel, label, name, variant = 'card', className }: Props) {
+  const t = useT(gameDict)
   const pct = total > 0 ? Math.max(0, Math.min(100, (remaining / total) * 100)) : 0
   return (
     <div
@@ -46,7 +51,7 @@ export default function WalletBar({ remaining, total, unitLabel, label, name, va
           </span>
         )}
         <small className="text-[14px] text-ink-3">
-          מתוך <span className="num">{fmt(total)}</span>
+          {t.of} <span className="num">{fmt(total)}</span>
         </small>
       </div>
       <div aria-hidden="true" className="absolute inset-x-4 bottom-[7px] h-[7px] overflow-hidden rounded-full bg-meter">

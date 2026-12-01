@@ -15,14 +15,18 @@ import Stepper from '@/components/game/Stepper'
 import SoldStamp from '@/components/game/SoldStamp'
 import CountdownLine from '@/components/game/CountdownLine'
 import { CTA, ErrorText } from '@/components/game/ui'
-import { UNIT_LABEL, defaultBidStep, fmt, lotNo } from '@/components/game/units'
+import { defaultBidStep, fmt, lotNo } from '@/components/game/units'
+import { useLocale } from '@/lib/i18n/client'
+import { localeHeaders } from '@/lib/i18n/locale'
+import { commonDict } from '@/lib/i18n/dict/common'
+import { playDict, type PlayErrorKey } from '@/lib/i18n/dict/play'
 
 interface GameState {
   participant: Participant | null
   currentRound: AuctionRound | null
   myBid: Bid | null
   loading: boolean
-  error: string | null
+  error: PlayErrorKey | null
 }
 
 interface RoundStats {
@@ -44,6 +48,11 @@ interface Props {
 }
 
 export default function AuctionPlay({ room, participantId, sessionToken }: Props) {
+  const locale = useLocale()
+  const t = playDict[locale]
+  const a = t.auction
+  const common = commonDict[locale]
+  const unit = common.unit
   const [state, setState] = useState<GameState>({ participant: null, currentRound: null, myBid: null, loading: true, error: null })
   const [roundStats, setRoundStats] = useState<RoundStats>(EMPTY_STATS)
   const [bidInput, setBidInput] = useState('')
@@ -97,7 +106,7 @@ export default function AuctionPlay({ room, participantId, sessionToken }: Props
     }
   }, [supabase])
 
-  // The leader's name for "ההצעה הגבוהה": one small read per new leader,
+  // The leader's name for "has the highest bid": one small read per new leader,
   // so a stream of bids by the same person costs nothing.
   const leaderId = roundStats.leaderId
   const leaderKnown = !leaderId || leaderId === participantId || leaderId in leaderNames
@@ -135,7 +144,7 @@ export default function AuctionPlay({ room, participantId, sessionToken }: Props
         .limit(1),
     ])
     if (!participant) {
-      setState(prev => ({ ...prev, loading: false, error: 'המשתתף לא נמצא (ייתכן שהסשן אופס). סרקו את קוד ה־QR והירשמו מחדש.' }))
+      setState(prev => ({ ...prev, loading: false, error: 'participantGone' }))
       return
     }
 
@@ -217,11 +226,11 @@ export default function AuctionPlay({ room, participantId, sessionToken }: Props
     setBidSuccess(false)
     try {
       const res = await fetch('/api/bid/submit', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        method: 'POST', headers: { 'Content-Type': 'application/json', ...localeHeaders(locale) },
         body: JSON.stringify({ sessionToken, roomId: room.id, roundId: currentRound?.id, amount }),
       })
       const data = await res.json()
-      if (!res.ok) { setBidError(data.error ?? 'שגיאה') }
+      if (!res.ok) { setBidError(data.error ?? common.genericError) }
       else {
         setState(prev => ({
           ...prev,
@@ -243,12 +252,12 @@ export default function AuctionPlay({ room, participantId, sessionToken }: Props
         if (navigator.vibrate) navigator.vibrate(20)
         if (currentRound) fetchRoundStats(currentRound.id, room.id, participantId)
       }
-    } catch { setBidError('שגיאת רשת. נסו שוב.') }
+    } catch { setBidError(common.networkError) }
     finally { setBidSubmitting(false) }
   }
 
   if (loading) return <PlaySkeleton />
-  if (error || !participant) return <PlayError message={error ?? 'שגיאה לא צפויה'} />
+  if (error || !participant) return <PlayError message={t.errors[error ?? 'unexpected']} />
 
   const isOpen = currentRound?.status === 'open'
   const isClosed = currentRound?.status === 'closed'
@@ -260,16 +269,16 @@ export default function AuctionPlay({ room, participantId, sessionToken }: Props
   const notEnough = highest + 1 > balance
   const canBid = isOpen && !roundStats.isLeading && !bidSubmitting && !notEnough && amount >= minAmount && amount <= balance
   const ctaLabel =
-    bidSubmitting ? 'שולחים…'
-    : roundStats.isLeading ? 'אתם מובילים'
-    : notEnough ? `אין מספיק ${UNIT_LABEL}`
-    : `שליחת הצעה · ${fmt(isNaN(amount) ? 0 : amount)} ${UNIT_LABEL}`
+    bidSubmitting ? t.sending
+    : roundStats.isLeading ? a.leading
+    : notEnough ? a.notEnough(unit)
+    : a.placeBid(fmt(isNaN(amount) ? 0 : amount), unit)
 
   const status =
-    roundStats.isLeading ? { text: 'אתם מובילים', lead: true }
-    : roundStats.isTiedBehind ? { text: 'שוויון: זוכה מי שהציע את הסכום ראשון', lead: false }
-    : myBid ? { text: 'עקפו אותך', lead: false }
-    : { text: 'טרם הצעתם', lead: false }
+    roundStats.isLeading ? { text: a.leading, lead: true }
+    : roundStats.isTiedBehind ? { text: t.tieRule, lead: false }
+    : myBid ? { text: a.outbid, lead: false }
+    : { text: a.notBidYet, lead: false }
 
   const footer = isOpen ? (
     <form onSubmit={handleBidSubmit} className="flex flex-col gap-3">
@@ -277,31 +286,31 @@ export default function AuctionPlay({ room, participantId, sessionToken }: Props
         value={isNaN(amount) ? 0 : amount}
         inputValue={fmt(bidInput === '' ? suggested : amount)}
         onInput={raw => { setBidInput(raw); setBidSuccess(false) }}
-        inputLabel="סכום ההצעה"
+        inputLabel={a.amountLabel}
         onDown={() => setBidInput(String(Math.max(minAmount, amount - step)))}
         onUp={() => setBidInput(String(Math.min(balance, amount + step)))}
         downDisabled={roundStats.isLeading || amount - step < minAmount}
         upDisabled={roundStats.isLeading || amount + step > balance}
-        downLabel={`הורדה ב־${fmt(step)} ${UNIT_LABEL}`}
-        upLabel={`העלאה ב־${fmt(step)} ${UNIT_LABEL}`}
-        caption="ההצעה שלך"
+        downLabel={a.lowerBy(fmt(step), unit)}
+        upLabel={a.raiseBy(fmt(step), unit)}
+        caption={a.yourBid}
       />
       {bidError && <ErrorText>{bidError}</ErrorText>}
       <button type="submit" disabled={!canBid} className={CTA}>{ctaLabel}</button>
-      {bidSuccess && <p className="m-0 text-center text-[15px] font-semibold text-tomato-text">ההצעה נשלחה</p>}
+      {bidSuccess && <p className="m-0 text-center text-[15px] font-semibold text-tomato-text">{a.bidSent}</p>}
     </form>
   ) : undefined
 
   return (
     <PhoneShell footer={footer}>
-      <WalletBar remaining={balance} total={room.starting_coins} unitLabel={UNIT_LABEL} label="נשארו לך" name={participant.display_name} />
+      <WalletBar remaining={balance} total={room.starting_coins} unitLabel={unit} label={a.walletLabel} name={participant.display_name} />
 
       {/* Waiting */}
       {!currentRound && (
         <div className="gm-fade flex flex-1 flex-col justify-center gap-6 py-6">
           <div className="text-center">
-            <p className="m-0 text-[34px] font-bold leading-tight text-ink">ממתינים להתחלה</p>
-            <p className="mt-2 mb-0 text-[17px] text-ink-2">הפריט הבא ייפתח בקרוב</p>
+            <p className="m-0 text-[34px] font-bold leading-tight text-ink">{a.waitingTitle}</p>
+            <p className="mt-2 mb-0 text-[17px] text-ink-2">{a.nextSoon}</p>
           </div>
         </div>
       )}
@@ -313,28 +322,28 @@ export default function AuctionPlay({ room, participantId, sessionToken }: Props
           <div className="my-auto flex flex-col items-center gap-3 px-2 py-6 text-center">
             {winnerName ? (
               <>
-                <SoldStamp size="phone" text={iWon ? 'נמכר לך' : 'נמכר'} animate />
+                <SoldStamp size="phone" text={iWon ? a.soldToYou : a.sold} animate />
                 <h4 className="mt-5 mb-0 text-[34px] font-bold leading-[1.1] text-ink">
-                  {iWon ? `זכית בפריט ${lotNo(lotIndex)}` : `ל${winnerName}`}
+                  {iWon ? a.youWonItem(lotNo(lotIndex)) : a.soldTo(winnerName)}
                 </h4>
                 <p className="m-0 text-[19px] leading-[1.45] text-ink-2">
                   {iWon
-                    ? <><span className="num">{fmt(closingPrice ?? 0)}</span> {UNIT_LABEL} ירדו מהיתרה שלך.</>
-                    : <>במחיר <span className="num">{fmt(closingPrice ?? 0)}</span> {UNIT_LABEL}. לא הוצאת כלום בסבב הזה.</>}
+                    ? a.deducted(<span className="num">{fmt(closingPrice ?? 0)}</span>, unit)
+                    : a.soldFor(<span className="num">{fmt(closingPrice ?? 0)}</span>, unit)}
                 </p>
                 {!iWon && myBid && myBid.amount === closingPrice && (
-                  <p className="m-0 text-[15px] font-semibold text-tomato-text">שוויון: זוכה מי שהציע את הסכום ראשון</p>
+                  <p className="m-0 text-[15px] font-semibold text-tomato-text">{t.tieRule}</p>
                 )}
               </>
             ) : (
               <>
-                <SoldStamp size="phone" text="לא נמכרה" animate muted />
-                <p className="mt-5 mb-0 text-[19px] leading-[1.45] text-ink-2">לא נשלחו הצעות על הפריט הזה.</p>
+                <SoldStamp size="phone" text={a.unsold} animate muted />
+                <p className="mt-5 mb-0 text-[19px] leading-[1.45] text-ink-2">{a.noBidsOnItem}</p>
               </>
             )}
-            <p className="mt-4 mb-0 text-[15px] text-ink-3">הפריט הבא ייפתח בקרוב</p>
+            <p className="mt-4 mb-0 text-[15px] text-ink-3">{a.nextSoon}</p>
           </div>
-          <ProfileLink slug={room.slug} />
+          <ProfileLink slug={room.slug} label={t.profileLink} />
         </div>
       )}
 
@@ -349,9 +358,9 @@ export default function AuctionPlay({ room, participantId, sessionToken }: Props
             </span>
             <span className="text-start text-[17px] leading-[1.35] text-ink-3">
               <b className="block text-[21px] font-semibold text-ink">
-                {highest === 0 ? 'עדיין אין הצעות' : roundStats.isLeading ? 'ההצעה שלך' : leaderName ?? '…'}
+                {highest === 0 ? a.noBidsYet : roundStats.isLeading ? a.yourBid : leaderName ?? '…'}
               </b>
-              {highest === 0 ? 'פתחו את המכירה' : roundStats.isLeading ? 'היא הגבוהה כרגע' : 'ההצעה הגבוהה'}
+              {highest === 0 ? a.beFirst : roundStats.isLeading ? a.isHighest : a.highestBid}
             </span>
           </div>
 
@@ -367,22 +376,22 @@ export default function AuctionPlay({ room, participantId, sessionToken }: Props
 
           <p className="m-0 text-[15px] text-ink-3">
             {roundStats.bidderCount > 0
-              ? <><span className="num text-ink-2">{roundStats.bidderCount}</span> שלחו הצעה בסבב הזה</>
-              : 'אף אחד עדיין לא שלח הצעה בסבב הזה'}
+              ? a.bidders(<span className="num text-ink-2">{roundStats.bidderCount}</span>, roundStats.bidderCount)
+              : a.noBidders}
           </p>
 
-          <ProfileLink slug={room.slug} />
+          <ProfileLink slug={room.slug} label={t.profileLink} />
         </div>
       )}
     </PhoneShell>
   )
 }
 
-function ProfileLink({ slug }: { slug: string }) {
+function ProfileLink({ slug, label }: { slug: string; label: string }) {
   return (
     <p className="m-0 mt-auto pt-2 text-center text-[14px]">
       <a href={`/profile?room=${encodeURIComponent(slug)}`} className="text-ink-3 underline decoration-ink/30 underline-offset-4 transition-colors hover:text-ink">
-        הפרופיל האישי שלכם
+        {label}
       </a>
     </p>
   )
