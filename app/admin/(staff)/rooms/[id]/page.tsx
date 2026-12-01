@@ -4,6 +4,8 @@ import Link from 'next/link'
 import RoomForm from '@/components/admin/RoomForm'
 import { getRoomDetail } from '@/lib/rooms/service'
 import StatusPill from '@/components/game/StatusPill'
+import { getStaffLocale } from '@/lib/i18n/server'
+import { staffDict } from '@/lib/i18n/dict/staff'
 
 interface Props { params: Promise<{ id: string }> }
 
@@ -19,32 +21,33 @@ export default async function EditRoomPage({ params }: Props) {
   const detail = await getRoomDetail(id)
   if (!detail) notFound()
   const { room } = detail
+  const t = staffDict[await getStaffLocale()]
 
   return (
     <div className="flex flex-col gap-5">
       <Link href="/admin" className="inline-flex items-center gap-1.5 self-start text-[15px] font-semibold text-ink-2 hover:text-ink">
-        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M6 3l5 5-5 5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>
-        חזרה לסשנים
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true" className="ltr:rotate-180"><path d="M6 3l5 5-5 5" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>
+        {t.pages.backToSessions}
       </Link>
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="flex flex-wrap items-center gap-[14px]">
           <h1 className="m-0 text-[46px] font-bold leading-[1.05] text-ink">{room.title}</h1>
           {detail.is_live && room.active_until ? (
-            <StatusPill kind="live">חי · עד {hhmm(room.active_until)}</StatusPill>
+            <StatusPill kind="live">{t.status.live(hhmm(room.active_until))}</StatusPill>
           ) : room.status === 'ended' ? (
-            <StatusPill kind="ended">הסתיים · {new Date(room.updated_at ?? room.created_at).toLocaleDateString('he-IL', { day: '2-digit', month: '2-digit' })}</StatusPill>
+            <StatusPill kind="ended">{t.status.ended(new Date(room.updated_at ?? room.created_at).toLocaleDateString(t.dateLocale, { day: '2-digit', month: '2-digit' }))}</StatusPill>
           ) : room.status === 'archived' ? (
-            <StatusPill kind="archived">בארכיון</StatusPill>
+            <StatusPill kind="archived">{t.status.archived}</StatusPill>
           ) : room.status === 'active' ? (
-            <StatusPill kind="expired">חלון ההפעלה הסתיים</StatusPill>
+            <StatusPill kind="expired">{t.status.expired}</StatusPill>
           ) : (
-            <StatusPill kind="draft">טיוטה</StatusPill>
+            <StatusPill kind="draft">{t.status.draft}</StatusPill>
           )}
         </div>
         <p className="m-0 text-[14px] text-ink-3">
           {room.client_name ? `${room.client_name} · ` : ''}
-          נוצר {new Date(room.created_at).toLocaleDateString('he-IL')}
-          {room.created_by_email ? ` על ידי ${room.created_by_email}` : ''}
+          {t.pages.created(new Date(room.created_at).toLocaleDateString(t.dateLocale))}
+          {room.created_by_email ? t.pages.createdBy(room.created_by_email) : ''}
         </p>
       </div>
       <RoomForm

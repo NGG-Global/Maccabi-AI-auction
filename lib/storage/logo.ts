@@ -7,6 +7,9 @@
  * Pure helpers only, usable from both server and browser code.
  */
 
+import type { Locale } from '@/lib/i18n/locale'
+import { apiDict } from '@/lib/i18n/dict/api'
+
 export const LOGO_BUCKET = 'auction-logos'
 export const MAX_LOGO_BYTES = 2 * 1024 * 1024
 
@@ -49,11 +52,13 @@ export interface LogoCheck {
   error: string | null
 }
 
-export function checkLogoFile(bytes: Uint8Array): LogoCheck {
-  if (bytes.length === 0) return { ok: false, type: null, error: 'הקובץ ריק' }
-  if (bytes.length > MAX_LOGO_BYTES) return { ok: false, type: null, error: 'הלוגו גדול מ-2MB' }
+/** Size and type check; the error is in `locale` (Hebrew by default). */
+export function checkLogoFile(bytes: Uint8Array, locale: Locale = 'he'): LogoCheck {
+  const t = apiDict[locale].logo
+  if (bytes.length === 0) return { ok: false, type: null, error: t.empty }
+  if (bytes.length > MAX_LOGO_BYTES) return { ok: false, type: null, error: t.tooLarge }
   const type = detectLogoImageType(bytes)
-  if (!type) return { ok: false, type: null, error: 'מותרים רק קובצי PNG, JPG או WEBP' }
+  if (!type) return { ok: false, type: null, error: t.badType }
   return { ok: true, type, error: null }
 }
 

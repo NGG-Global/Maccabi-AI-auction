@@ -20,6 +20,9 @@ import { CSS } from '@dnd-kit/utilities'
 import { TRAIT_CATEGORIES, type TraitCategory } from '@/lib/types'
 import { Button, FIELD, FIELD_BAD } from '@/components/game/ui'
 import { lotNo } from '@/components/game/units'
+import { useT } from '@/lib/i18n/client'
+import { commonDict } from '@/lib/i18n/dict/common'
+import { staffDict } from '@/lib/i18n/dict/staff'
 
 /** A statement row as edited in the form (key is a client-side id for React/dnd). */
 export interface TraitDraft {
@@ -57,6 +60,9 @@ function Row({
   onMove: (delta: -1 | 1) => void
 }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: trait.key, disabled })
+  const t = useT(staffDict).traits
+  const categories = useT(commonDict).categories
+  const n = index + 1
 
   return (
     <li
@@ -71,18 +77,18 @@ function Row({
         {...attributes}
         {...listeners}
         tabIndex={-1}
-        aria-label={`גרירת פריט ${index + 1} לסידור מחדש`}
+        aria-label={t.drag(n)}
         className={`num flex h-9 touch-none items-center justify-center rounded text-[18px] text-ink-3 ${disabled ? 'cursor-default' : 'cursor-grab active:cursor-grabbing'}`}
       >
         {lotNo(index + 1)}
       </button>
       <label className="min-w-0">
-        <span className="sr-only">טקסט פריט {index + 1}</span>
+        <span className="sr-only">{t.text(n)}</span>
         <input
           type="text"
           value={trait.title}
           onChange={e => onChange({ ...trait, title: e.target.value })}
-          placeholder="למשל: הקשבה"
+          placeholder={t.textPlaceholder}
           maxLength={120}
           disabled={disabled}
           aria-invalid={bad || undefined}
@@ -90,7 +96,7 @@ function Row({
         />
       </label>
       <label className="col-start-2 min-[700px]:col-start-auto">
-        <span className="sr-only">קטגוריה של פריט {index + 1}</span>
+        <span className="sr-only">{t.category(n)}</span>
         <select
           value={trait.category}
           onChange={e => onChange({ ...trait, category: e.target.value as TraitCategory })}
@@ -98,28 +104,29 @@ function Row({
           aria-invalid={(bad && !trait.category) || undefined}
           className={`${FIELD} ${!trait.category ? 'text-ink-3' : ''} ${bad && !trait.category ? FIELD_BAD : ''}`}
         >
-          <option value="" disabled>קטגוריה</option>
-          {TRAIT_CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
+          <option value="" disabled>{t.categoryPlaceholder}</option>
+          {/* The value stays the stored (Hebrew) category; only its label is translated. */}
+          {TRAIT_CATEGORIES.map(c => <option key={c} value={c}>{categories[c]}</option>)}
         </select>
       </label>
       <span className="col-start-2 flex justify-end gap-0.5 min-[700px]:col-start-auto">
-        <button type="button" onClick={() => onMove(-1)} disabled={disabled || index === 0} aria-label={`הזזת פריט ${index + 1} למעלה`} className={OP}>
+        <button type="button" onClick={() => onMove(-1)} disabled={disabled || index === 0} aria-label={t.moveUp(n)} className={OP}>
           <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M4 10l4-4 4 4" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>
         </button>
-        <button type="button" onClick={() => onMove(1)} disabled={disabled || index === count - 1} aria-label={`הזזת פריט ${index + 1} למטה`} className={OP}>
+        <button type="button" onClick={() => onMove(1)} disabled={disabled || index === count - 1} aria-label={t.moveDown(n)} className={OP}>
           <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M4 6l4 4 4-4" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>
         </button>
-        <button type="button" onClick={onRemove} disabled={disabled || count <= 1} aria-label={`הסרת פריט ${index + 1}`} className={OP}>
+        <button type="button" onClick={onRemove} disabled={disabled || count <= 1} aria-label={t.remove(n)} className={OP}>
           <svg width="16" height="16" viewBox="0 0 18 18" fill="none" aria-hidden="true"><path d="M3 5h12M7 5V3.5h4V5M5 5l.8 10h6.4L13 5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>
         </button>
       </span>
       <label className="col-span-full">
-        <span className="sr-only">תיאור קצר של פריט {index + 1}</span>
+        <span className="sr-only">{t.description(n)}</span>
         <input
           type="text"
           value={trait.description}
           onChange={e => onChange({ ...trait, description: e.target.value })}
-          placeholder="תיאור קצר (לא חובה)"
+          placeholder={t.descriptionPlaceholder}
           maxLength={500}
           disabled={disabled}
           className={`${FIELD} h-9 text-[14px] text-ink-2`}
@@ -131,6 +138,7 @@ function Row({
 
 /** Statement list editor: add, edit, move, remove and drag to reorder. Every statement needs a category. */
 export default function TraitsEditor({ traits, disabled, invalidKeys, onChange }: Props) {
+  const t = useT(staffDict).traits
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
@@ -175,7 +183,7 @@ export default function TraitsEditor({ traits, disabled, invalidKeys, onChange }
       {!disabled && (
         <Button onClick={() => onChange([...traits, newTraitDraft()])} disabled={traits.length >= 50} className="w-full">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 12h14M12 5v14" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" /></svg>
-          הוספת פריט
+          {t.add}
         </Button>
       )}
     </div>

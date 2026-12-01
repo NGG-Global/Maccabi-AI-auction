@@ -1,21 +1,27 @@
 import { NextRequest } from 'next/server'
 import { randomUUID } from 'crypto'
 import { createServiceRoleClient } from '@/lib/supabase/server'
-import { badRequest, rpcErrorResponse } from '@/lib/api/respond'
+import { badRequest, errorMap, rpcErrorResponse } from '@/lib/api/respond'
+import { requestLocale } from '@/lib/i18n/server'
+import { apiDict } from '@/lib/i18n/dict/api'
 
-const ERRORS = {
-  room_not_found:  { status: 404, error: 'החדר לא נמצא. בדקו את קוד ה-QR.' },
-  room_not_live:   { status: 409, error: 'החדר אינו פעיל כרגע. המתינו שהמנחה יפעיל אותו.' },
-  invalid_name:    { status: 400, error: 'שם חייב להכיל 2–40 תווים' },
-  invalid_session: { status: 500, error: 'שגיאה ביצירת המשתתף' },
+// Error codes raised by register_participant → HTTP status (text: apiDict.register).
+const STATUS = {
+  room_not_found:  404,
+  room_not_live:   409,
+  invalid_name:    400,
+  invalid_session: 500,
 }
 
 export async function POST(req: NextRequest) {
+  // The join page sends its room's language (x-ui-locale): these errors are shown to participants.
+  const locale = requestLocale(req)
+  const t = apiDict[locale]
   const body = await req.json().catch(() => null)
-  if (!body?.roomId || !body?.displayName) return badRequest('חסרים שדות חובה')
+  if (!body?.roomId || !body?.displayName) return badRequest(t.missingFields)
 
   const displayName = String(body.displayName).trim()
-  if (displayName.length < 2 || displayName.length > 40) return badRequest(ERRORS.invalid_name.error)
+  if (displayName.length < 2 || displayName.length > 40) return badRequest(t.register.invalid_name)
 
   const sessionToken = randomUUID()
   const supabase = createServiceRoleClient()
@@ -28,10 +34,12 @@ export async function POST(req: NextRequest) {
     p_display_name: displayName,
     p_session_token: sessionToken,
   })
-  if (error) return rpcErrorResponse(error, ERRORS, 'שגיאה ביצירת המשתתף', 'register_participant')
+  if (error) {
+    return rpcErrorResponse(error, errorMap(STATUS, t.register), t.fallback.registerParticipant, 'register_participant', locale)
+  }
 
   const row = data?.[0]
-  if (!row?.participant_id) return Response.json({ error: 'שגיאה ביצירת המשתתף' }, { status: 500 })
+  if (!row?.participant_id) return Response.json({ error: t.fallback.registerParticipant }, { status: 500 })
 
   return Response.json({
     participantId: row.participant_id,

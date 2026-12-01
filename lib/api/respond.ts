@@ -1,8 +1,21 @@
 import type { PostgrestError } from '@supabase/supabase-js'
+import type { Locale } from '@/lib/i18n/locale'
+import { apiDict } from '@/lib/i18n/dict/api'
 
 export interface ErrorMapping {
   status: number
   error: string
+}
+
+/**
+ * Pairs error codes with their HTTP status and their text in one language
+ * (apiDict). The status table fixes the keys and their order: the first
+ * code found in the database message wins.
+ */
+export function errorMap<K extends string>(status: Record<K, number>, text: Record<K, string>): Record<K, ErrorMapping> {
+  const map = {} as Record<K, ErrorMapping>
+  for (const code of Object.keys(status) as K[]) map[code] = { status: status[code], error: text[code] }
+  return map
 }
 
 /**
@@ -14,6 +27,7 @@ export function rpcErrorResponse(
   map: Record<string, ErrorMapping>,
   fallback: string,
   context: string,
+  locale: Locale,
 ): Response {
   const known = Object.keys(map).find(code => error.message?.includes(code))
   if (known) {
@@ -21,7 +35,7 @@ export function rpcErrorResponse(
   }
   // Unique-index violation: a second open auction round for the room.
   if (error.code === '23505') {
-    return Response.json({ error: 'יש כבר סבב פתוח בחדר זה. סגרו אותו לפני פתיחת סבב חדש.', code: 'conflict' }, { status: 409 })
+    return Response.json({ error: apiDict[locale].roundConflict, code: 'conflict' }, { status: 409 })
   }
   console.error(`${context} error:`, error)
   return Response.json({ error: fallback }, { status: 500 })
@@ -31,25 +45,30 @@ export function badRequest(message: string): Response {
   return Response.json({ error: message }, { status: 400 })
 }
 
-export function unauthorized(): Response {
-  return Response.json({ error: 'נדרשת כניסת צוות' }, { status: 401 })
+export function unauthorized(locale: Locale): Response {
+  return Response.json({ error: apiDict[locale].unauthorized }, { status: 401 })
 }
 
-export const ROOM_ERRORS: Record<string, ErrorMapping> = {
-  room_not_found:        { status: 404, error: 'החדר לא נמצא' },
-  room_not_live:         { status: 409, error: 'החדר אינו פעיל. לחצו "הפעל חדר" במסך הניהול.' },
-  room_archived:         { status: 409, error: 'החדר בארכיון ואינו ניתן לעריכה' },
-  room_has_history:      { status: 409, error: 'בחדר זה נוהל משחק. אפשר להעביר אותו לארכיון בלבד.' },
-  settings_locked:       { status: 409, error: 'הגדרות המשחק נעולות כל עוד יש בחדר משתתפים או סבבים. אפסו את החדר כדי לערוך.' },
-  invalid_transition:    { status: 409, error: 'מעבר הסטטוס אינו אפשרי מהמצב הנוכחי' },
-  invalid_status:        { status: 400, error: 'סטטוס לא תקין' },
-  invalid_slug:          { status: 400, error: 'כתובת ההצטרפות (slug) חייבת להכיל אותיות לטיניות קטנות, ספרות ומקפים, 3 עד 60 תווים' },
-  slug_taken:            { status: 409, error: 'כתובת ההצטרפות כבר בשימוש בחדר אחר' },
-  invalid_title:         { status: 400, error: 'הכותרת חייבת להכיל 2 עד 120 תווים' },
-  invalid_mode:          { status: 400, error: 'סוג משחק לא תקין' },
-  invalid_coins:         { status: 400, error: 'מספר המטבעות ההתחלתי חייב להיות בין 1 ל-1,000,000' },
-  invalid_round_seconds: { status: 400, error: 'משך הסבב חייב להיות בין 10 ל-3,600 שניות' },
-  invalid_step:          { status: 400, error: 'הקפיצה בכל לחיצה חייבת להיות לפחות 1 ולכל היותר חצי מהתקציב' },
-  invalid_traits:        { status: 400, error: 'רשימת ההיגדים אינה תקינה: לכל היגד נדרשים טקסט (2 עד 120 תווים) וקטגוריה' },
-  invalid_locale:        { status: 400, error: 'שפת החדר אינה תקינה' },
+const ROOM_ERROR_STATUS = {
+  room_not_found:        404,
+  room_not_live:         409,
+  room_archived:         409,
+  room_has_history:      409,
+  settings_locked:       409,
+  invalid_transition:    409,
+  invalid_status:        400,
+  invalid_slug:          400,
+  slug_taken:            409,
+  invalid_title:         400,
+  invalid_mode:          400,
+  invalid_coins:         400,
+  invalid_round_seconds: 400,
+  invalid_step:          400,
+  invalid_traits:        400,
+  invalid_locale:        400,
+}
+
+/** The errors every staff route shares, in the given language. */
+export function roomErrors(locale: Locale): Record<keyof typeof ROOM_ERROR_STATUS, ErrorMapping> {
+  return errorMap(ROOM_ERROR_STATUS, apiDict[locale].room)
 }
