@@ -40,6 +40,12 @@ export async function PATCH(req: NextRequest, ctx: Ctx) {
   })
   if (error) return rpcErrorResponse(error, ROOM_ERRORS, 'שגיאה בשמירת החדר', 'update_room')
 
+  // The language is presentation only: it saves even while the game settings are locked.
+  if (input.locale) {
+    const { error: localeError } = await supabase.rpc('set_room_locale', { p_room_id: id, p_locale: input.locale })
+    if (localeError) return rpcErrorResponse(localeError, ROOM_ERRORS, 'שגיאה בשמירת שפת החדר', 'set_room_locale')
+  }
+
   return Response.json({ success: true })
 }
 

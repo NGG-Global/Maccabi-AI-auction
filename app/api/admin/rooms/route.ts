@@ -38,6 +38,13 @@ export async function POST(req: NextRequest) {
     p_traits: input.traits ?? [],
   })
   if (error) return rpcErrorResponse(error, ROOM_ERRORS, 'שגיאה ביצירת החדר', 'create_room')
+  const roomId = data as string
 
-  return Response.json({ success: true, roomId: data as string }, { status: 201 })
+  // A new room starts in Hebrew (the column default); set English separately (migration 014).
+  if (input.locale && input.locale !== 'he') {
+    const { error: localeError } = await supabase.rpc('set_room_locale', { p_room_id: roomId, p_locale: input.locale })
+    if (localeError) return rpcErrorResponse(localeError, ROOM_ERRORS, 'שגיאה בשמירת שפת החדר', 'set_room_locale')
+  }
+
+  return Response.json({ success: true, roomId }, { status: 201 })
 }

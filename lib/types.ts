@@ -1,3 +1,5 @@
+import type { Locale } from '@/lib/i18n/locale'
+
 export type RoomStatus = 'draft' | 'active' | 'ended' | 'archived'
 export type RoundStatus = 'draft' | 'open' | 'closed' | 'cancelled'
 export type WalletReason = 'initial_grant' | 'round_bid_payment' | 'admin_adjustment' | 'reset'
@@ -23,6 +25,8 @@ export interface Room {
   default_round_seconds: number | null
   /** The amount the phone's − / + buttons move by (migration 013). */
   bid_step: number
+  /** The room's UI language: phones, join page and projected screen (migration 014). */
+  locale: Locale
   current_round_id: string | null
   created_at: string
   // Server-side only (not granted to the browser; see migration 010)
@@ -34,12 +38,12 @@ export interface Room {
 
 /** The room columns the browser (anon key) may read. */
 export const ROOM_PUBLIC_COLUMNS =
-  'id, slug, title, client_name, logo_path, game_mode, status, starting_coins, default_round_seconds, bid_step, current_round_id, created_at'
+  'id, slug, title, client_name, logo_path, game_mode, status, starting_coins, default_round_seconds, bid_step, locale, current_round_id, created_at'
 
 export type PublicRoom = Pick<
   Room,
   | 'id' | 'slug' | 'title' | 'client_name' | 'logo_path' | 'game_mode' | 'status'
-  | 'starting_coins' | 'default_round_seconds' | 'bid_step' | 'current_round_id' | 'created_at'
+  | 'starting_coins' | 'default_round_seconds' | 'bid_step' | 'locale' | 'current_round_id' | 'created_at'
 >
 
 export interface Participant {
@@ -126,6 +130,8 @@ export interface RoomInput {
   starting_coins: number
   default_round_seconds: number | null
   bid_step: number
+  /** Missing in the request = keep the room's language. */
+  locale: Locale | null
   traits: TraitInput[] | null
 }
 

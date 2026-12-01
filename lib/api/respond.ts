@@ -51,4 +51,5 @@ export const ROOM_ERRORS: Record<string, ErrorMapping> = {
   invalid_round_seconds: { status: 400, error: 'משך הסבב חייב להיות בין 10 ל-3,600 שניות' },
   invalid_step:          { status: 400, error: 'הקפיצה בכל לחיצה חייבת להיות לפחות 1 ולכל היותר חצי מהתקציב' },
   invalid_traits:        { status: 400, error: 'רשימת ההיגדים אינה תקינה: לכל היגד נדרשים טקסט (2 עד 120 תווים) וקטגוריה' },
+  invalid_locale:        { status: 400, error: 'שפת החדר אינה תקינה' },
 }

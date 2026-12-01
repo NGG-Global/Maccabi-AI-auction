@@ -4,7 +4,9 @@ import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { createClient } from '@/lib/supabase/browser'
 import { ROOM_PUBLIC_COLUMNS, type PublicRoom } from '@/lib/types'
-import { lastRoomSlug, loadParticipant, type StoredParticipant } from '@/lib/participant-session'
+import { lastLocale, lastRoomSlug, loadParticipant, saveLastLocale, type StoredParticipant } from '@/lib/participant-session'
+import { I18nProvider } from '@/lib/i18n/client'
+import { resolveLocale } from '@/lib/i18n/locale'
 import AuctionPlay from './AuctionPlay'
 import AllocationPlay from './AllocationPlay'
 import { PlaySkeleton, PlayError } from './PlayShell'
@@ -39,17 +41,27 @@ export default function PlayClient() {
       if (!participant) { setError('לא נמצאו פרטי משתתף לסשן זה. סרקו את קוד ה־QR והירשמו.'); return }
 
       // The game screen loads (and validates) the participant itself; no extra round trip here.
+      saveLastLocale(resolveLocale(room.locale))
       setSession({ room, participant })
     })()
     return () => { cancelled = true }
   }, [supabase, slug])
 
-  if (error) return <PlayError message={error} />
-  if (!session) return <PlaySkeleton />
+  // Before the room loads, the language of the room this phone used last.
+  const [fallbackLocale] = useState(lastLocale)
+  const locale = session ? resolveLocale(session.room.locale) : fallbackLocale
 
-  return session.room.game_mode === 'allocation' ? (
-    <AllocationPlay room={session.room} participantId={session.participant.participantId} sessionToken={session.participant.sessionToken} />
-  ) : (
-    <AuctionPlay room={session.room} participantId={session.participant.participantId} sessionToken={session.participant.sessionToken} />
+  return (
+    <I18nProvider locale={locale}>
+      {error ? (
+        <PlayError message={error} />
+      ) : !session ? (
+        <PlaySkeleton />
+      ) : session.room.game_mode === 'allocation' ? (
+        <AllocationPlay room={session.room} participantId={session.participant.participantId} sessionToken={session.participant.sessionToken} />
+      ) : (
+        <AuctionPlay room={session.room} participantId={session.participant.participantId} sessionToken={session.participant.sessionToken} />
+      )}
+    </I18nProvider>
   )
 }

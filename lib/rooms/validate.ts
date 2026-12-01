@@ -69,5 +69,8 @@ export function parseRoomInput(body: unknown, opts: { requireTraits: boolean }):
     return { ok: false, error: 'יש להוסיף לפחות היגד אחד' }
   }
 
-  return { ok: true, value: { slug, title, client_name, game_mode, starting_coins, default_round_seconds, bid_step, traits } }
+  // The room's language: presentation only, never locked. Missing = keep it.
+  const locale = b.locale === 'he' || b.locale === 'en' ? b.locale : null
+
+  return { ok: true, value: { slug, title, client_name, game_mode, starting_coins, default_round_seconds, bid_step, locale, traits } }
 }
