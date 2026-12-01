@@ -14,6 +14,8 @@ import {
   type CumulativeGameAnalytics,
   type RealtimeConnectionStatus,
 } from '@/lib/game/analytics'
+import { useLocale } from '@/lib/i18n/client'
+import { liveDict } from '@/lib/i18n/dict/live'
 
 // ─── Return type ──────────────────────────────────────────────────────────────
 
@@ -85,6 +87,9 @@ export function useAdminRealtimeAnalytics(
 ): AdminRealtimeAnalyticsResult {
   // Single, stable Supabase client instance
   const supabase = useMemo(() => createClient(), [])
+  // The room's language (the projected screen's provider): error text and the discussion insight.
+  const locale = useLocale()
+  const te = liveDict[locale].loadErrors
 
   // Raw data state
   const [participants, setParticipants] = useState<Participant[]>([])
@@ -127,11 +132,11 @@ export function useAdminRealtimeAnalytics(
 
     if (!mountedRef.current) return
     if (err) {
-      setError(`שגיאה בטעינת משתתפים: ${err.message}`)
+      setError(te.participants(err.message))
       return
     }
     setParticipants((data ?? []) as Participant[])
-  }, [supabase, roomId])
+  }, [supabase, roomId, te])
 
   const fetchCurrentRoundBids = useCallback(async (roundId: string | null | undefined) => {
     if (!roundId) {
@@ -147,11 +152,11 @@ export function useAdminRealtimeAnalytics(
 
     if (!mountedRef.current) return
     if (err) {
-      setError(`שגיאה בטעינת הצעות: ${err.message}`)
+      setError(te.bids(err.message))
       return
     }
     setCurrentBids((data ?? []) as Bid[])
-  }, [supabase])
+  }, [supabase, te])
 
   const fetchClosedRoundBids = useCallback(async (roundIds: string[]) => {
     if (roundIds.length === 0) {
@@ -165,7 +170,7 @@ export function useAdminRealtimeAnalytics(
 
     if (!mountedRef.current) return
     if (err) {
-      setError(`שגיאה בטעינת הצעות סבבים: ${err.message}`)
+      setError(te.roundBids(err.message))
       return
     }
 
@@ -176,7 +181,7 @@ export function useAdminRealtimeAnalytics(
       grouped[r.round_id].push(r.amount)
     }
     setBidAmountsByRound(grouped)
-  }, [supabase])
+  }, [supabase, te])
 
   const fetchAllocationBids = useCallback(async (roundIds: string[]) => {
     if (roundIds.length === 0) {
@@ -190,11 +195,11 @@ export function useAdminRealtimeAnalytics(
 
     if (!mountedRef.current) return
     if (err) {
-      setError(`שגיאה בטעינת החלוקה: ${err.message}`)
+      setError(te.allocation(err.message))
       return
     }
     setAllocationBids((data ?? []) as { participant_id: string; amount: number }[])
-  }, [supabase])
+  }, [supabase, te])
 
   const fetchAllocationRounds = useCallback(async () => {
     const { data, error: err } = await supabase
@@ -205,7 +210,7 @@ export function useAdminRealtimeAnalytics(
 
     if (!mountedRef.current) return
     if (err) {
-      setError(`שגיאה בטעינת החלוקה: ${err.message}`)
+      setError(te.allocation(err.message))
       return
     }
 
@@ -220,7 +225,7 @@ export function useAdminRealtimeAnalytics(
       fetchAllocationBids(allocationRoundIdsRef.current),
       fetchClosedRoundBids(closed.map(r => r.id)),
     ])
-  }, [supabase, roomId, fetchAllocationBids, fetchClosedRoundBids])
+  }, [supabase, roomId, te, fetchAllocationBids, fetchClosedRoundBids])
 
   const fetchRoundsAndBids = useCallback(async () => {
     if (gameMode === 'allocation') {
@@ -239,7 +244,7 @@ export function useAdminRealtimeAnalytics(
 
     if (!mountedRef.current) return
     if (recentErr) {
-      setError(`שגיאה בטעינת סבב נוכחי: ${recentErr.message}`)
+      setError(te.currentRound(recentErr.message))
       return
     }
 
@@ -257,7 +262,7 @@ export function useAdminRealtimeAnalytics(
 
     if (!mountedRef.current) return
     if (closedErr) {
-      setError(`שגיאה בטעינת סבבים סגורים: ${closedErr.message}`)
+      setError(te.closedRounds(closedErr.message))
       return
     }
 
@@ -269,7 +274,7 @@ export function useAdminRealtimeAnalytics(
       fetchCurrentRoundBids(latestRound?.id),
       fetchClosedRoundBids(closed.map(r => r.id)),
     ])
-  }, [supabase, roomId, gameMode, fetchAllocationRounds, fetchCurrentRoundBids, fetchClosedRoundBids])
+  }, [supabase, roomId, gameMode, te, fetchAllocationRounds, fetchCurrentRoundBids, fetchClosedRoundBids])
 
   const fetchAll = useCallback(async () => {
     await Promise.all([fetchParticipants(), fetchRoundsAndBids()])
@@ -344,7 +349,7 @@ export function useAdminRealtimeAnalytics(
         } else if (status === 'TIMED_OUT' || status === 'CHANNEL_ERROR') {
           setConnectionStatus('error')
           fetchAll().catch(() => {
-            if (mountedRef.current) setError('שגיאה בסנכרון נתונים לאחר ניתוק')
+            if (mountedRef.current) setError(te.resync)
           })
         } else if (status === 'CLOSED') {
           setConnectionStatus('disconnected')
@@ -373,8 +378,8 @@ export function useAdminRealtimeAnalytics(
   )
 
   const discussionInsight = useMemo(
-    () => (gameMode === 'allocation' ? null : generateDiscussionInsight(currentRoundAnalytics)),
-    [gameMode, currentRoundAnalytics],
+    () => (gameMode === 'allocation' ? null : generateDiscussionInsight(currentRoundAnalytics, locale)),
+    [gameMode, currentRoundAnalytics, locale],
   )
 
   const allocationOverview = useMemo<AllocationOverview>(() => {

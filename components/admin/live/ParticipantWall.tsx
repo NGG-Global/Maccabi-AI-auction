@@ -1,4 +1,8 @@
+'use client'
+
 import ParticipantMark, { PLAYER_TONES } from '@/components/game/ParticipantMark'
+import { useT } from '@/lib/i18n/client'
+import { liveDict } from '@/lib/i18n/dict/live'
 
 export interface WallPerson { id: string; name: string; up: boolean }
 
@@ -23,15 +27,16 @@ function layout(n: number): { cols: number; size: number; names: boolean } {
  * Amounts are never shown here.
  */
 export default function ParticipantWall({ people, meId = null }: Props) {
+  const t = useT(liveDict).wall
   const l = layout(people.length)
   if (people.length === 0) {
-    return <p className="m-0 flex h-[220px] items-end text-[26px] text-ink-3">עדיין לא נכנס אף אחד. הקוד משמאל פתוח.</p>
+    return <p className="m-0 flex h-[220px] items-end text-[26px] text-ink-3">{t.empty}</p>
   }
   return (
     <ul
       className="m-0 grid list-none items-end gap-x-3 gap-y-2 p-0"
       style={{ gridTemplateColumns: `repeat(${l.cols}, minmax(0, 1fr))`, minHeight: 220 }}
-      aria-label="משתתפים"
+      aria-label={t.label}
     >
       {people.map((p, i) => {
         const me = meId === p.id
@@ -56,7 +61,7 @@ export default function ParticipantWall({ people, meId = null }: Props) {
                 {p.name}
               </span>
             )}
-            <span className="sr-only">{p.up ? 'שלח' : 'טרם שלח'}</span>
+            <span className="sr-only">{p.up ? t.sent : t.notSent}</span>
           </li>
         )
       })}

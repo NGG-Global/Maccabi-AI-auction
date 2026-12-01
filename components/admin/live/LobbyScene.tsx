@@ -5,7 +5,7 @@ import ParticipantWall, { type WallPerson } from './ParticipantWall'
 interface Props {
   headline: string
   sub: React.ReactNode
-  /** The big tomato number and the words after it ("מתוך 12 שלחו"). */
+  /** The big tomato number and the words after it ("of 12 sent"). */
   count: number
   countLabel: React.ReactNode
   people: WallPerson[]

@@ -25,7 +25,7 @@ const he = {
   /** Errors shared by the staff routes (ROOM_ERRORS). */
   room: {
     room_not_found: 'החדר לא נמצא',
-    room_not_live: 'החדר אינו פעיל. לחצו "הפעל חדר" במסך הניהול.',
+    room_not_live: 'החדר אינו פעיל. לחצו "הפעלה ל־12 שעות" במסך הניהול.',
     room_archived: 'החדר בארכיון ואינו ניתן לעריכה',
     room_has_history: 'בחדר זה נוהל משחק. אפשר להעביר אותו לארכיון בלבד.',
     settings_locked: 'הגדרות המשחק נעולות כל עוד יש בחדר משתתפים או סבבים. אפסו את החדר כדי לערוך.',
@@ -154,7 +154,7 @@ const en: ApiDict = {
 
   room: {
     room_not_found: 'Session not found',
-    room_not_live: 'The session is not live. Click "Go live" on the staff screen.',
+    room_not_live: 'The session is not live. Click "Go live for 12 hours" on the staff screen.',
     room_archived: 'The session is archived and cannot be edited',
     room_has_history: 'A game was played in this session. It can only be archived.',
     settings_locked: 'Game settings are locked while the session has participants or rounds. Reset the session to edit them.',

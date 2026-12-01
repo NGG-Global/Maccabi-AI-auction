@@ -3,6 +3,9 @@
 import { useEffect } from 'react'
 import ProjectorCanvas from '@/components/game/ProjectorCanvas'
 import { Toast } from '@/components/game/ui'
+import { useDir, useT } from '@/lib/i18n/client'
+import { liveDict } from '@/lib/i18n/dict/live'
+import { commonDict } from '@/lib/i18n/dict/common'
 
 export interface LiveMessage { type: 'success' | 'error'; text: string }
 
@@ -20,15 +23,20 @@ interface Props {
 
 /**
  * The projected area: the scaled stage, the facilitator drawer and the
- * toast. The drawer overlays the stage on the left (the RTL end) so the
- * room keeps seeing the board while the facilitator works.
+ * toast. The drawer overlays the stage on the end side (left in Hebrew,
+ * right in English) so the room keeps seeing the board while the
+ * facilitator works.
  *
  * The drawer is mounted only while open and is never moved with a
- * transform: in an RTL document, content pushed past the left edge is
- * scrollable, which shifted the whole screen on tablets. It also carries
- * no backdrop filter, which would trap fixed overlays (the full-screen QR).
+ * transform: content pushed past the end edge is scrollable (the left edge
+ * in an RTL document), which shifted the whole screen on tablets. It also
+ * carries no backdrop filter, which would trap fixed overlays (the
+ * full-screen QR).
  */
 export default function LiveFrame({ children, drawer, drawerOpen, onDrawerClose, message, busy = false }: Props) {
+  const t = useT(liveDict).drawer
+  const tc = useT(commonDict)
+  const dir = useDir()
   useEffect(() => {
     if (!drawerOpen) return
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onDrawerClose() }
@@ -45,18 +53,18 @@ export default function LiveFrame({ children, drawer, drawerOpen, onDrawerClose,
         {drawerOpen && (
           <aside
             id="facilitator-drawer"
-            aria-label="בקרת המנחה"
-            className="gm-fade absolute inset-y-0 left-0 z-20 flex w-[340px] max-w-full flex-col gap-4 overflow-y-auto border-r-[3px] border-ink bg-card p-4"
-            dir="rtl"
+            aria-label={t.title}
+            className="gm-fade absolute inset-y-0 end-0 z-20 flex w-[340px] max-w-full flex-col gap-4 overflow-y-auto border-s-[3px] border-ink bg-card p-4"
+            dir={dir}
           >
-            <div className="flex items-center justify-between">
-              <p className="m-0 text-[18px] font-bold text-ink">בקרת המנחה</p>
+            <div className="flex items-center justify-between gap-2">
+              <p className="m-0 text-[18px] font-bold text-ink">{t.title}</p>
               <button
                 type="button"
                 onClick={onDrawerClose}
                 className="press-sm rounded-full border-2 border-ink bg-card px-3 py-1 text-[13px] font-semibold text-ink shadow-piece-xs hover:bg-sun-tint"
               >
-                סגירה
+                {tc.close}
               </button>
             </div>
             {drawer}

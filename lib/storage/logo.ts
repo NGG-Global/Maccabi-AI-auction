@@ -10,7 +10,8 @@
 import type { Locale } from '@/lib/i18n/locale'
 import { apiDict } from '@/lib/i18n/dict/api'
 
-export const LOGO_BUCKET = 'auction-logos'
+// The bucket and public URL live in ./logo-url (no message text), so phones can import them alone.
+export { LOGO_BUCKET, logoPublicUrl } from './logo-url'
 export const MAX_LOGO_BYTES = 2 * 1024 * 1024
 
 export type LogoImageType = 'png' | 'jpg' | 'webp'
@@ -67,9 +68,3 @@ export function logoObjectPath(roomId: string, type: LogoImageType, now: number 
   return `rooms/${roomId}/logo-${now}.${type}`
 }
 
-/** Public URL of a stored logo, or null when the room has none. */
-export function logoPublicUrl(logoPath: string | null | undefined, supabaseUrl: string | undefined = process.env.NEXT_PUBLIC_SUPABASE_URL): string | null {
-  if (!logoPath || !supabaseUrl) return null
-  const base = supabaseUrl.replace(/\/+$/, '')
-  return `${base}/storage/v1/object/public/${LOGO_BUCKET}/${logoPath.split('/').map(encodeURIComponent).join('/')}`
-}

@@ -5,6 +5,10 @@ import { useRouter } from 'next/navigation'
 import type { RoomStatus } from '@/lib/types'
 import StatusPill from '@/components/game/StatusPill'
 import { Button, ErrorText } from '@/components/game/ui'
+import { useLocale, useT } from '@/lib/i18n/client'
+import { liveDict } from '@/lib/i18n/dict/live'
+import { commonDict } from '@/lib/i18n/dict/common'
+import { localeHeaders } from '@/lib/i18n/locale'
 
 interface Props {
   roomId: string
@@ -24,6 +28,9 @@ function hhmm(ms: number): string {
  */
 export default function LiveWindowBadge({ roomId, status, activeUntil }: Props) {
   const router = useRouter()
+  const locale = useLocale()
+  const t = liveDict[locale]
+  const tc = useT(commonDict)
   const [now, setNow] = useState(() => Date.now())
   const [busy, setBusy] = useState(false)
   const [confirmEnd, setConfirmEnd] = useState(false)
@@ -47,13 +54,13 @@ export default function LiveWindowBadge({ roomId, status, activeUntil }: Props) 
     try {
       const res = await fetch(`/api/admin/rooms/${roomId}/status`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...localeHeaders(locale) },
         body: JSON.stringify({ status: next }),
       })
       const data = await res.json().catch(() => ({}))
-      if (!res.ok) { setError(data.error ?? 'שגיאה'); return }
+      if (!res.ok) { setError(data.error ?? tc.genericError); return }
       router.refresh()
-    } catch { setError('שגיאת רשת') }
+    } catch { setError(t.networkError) }
     finally { setBusy(false) }
   }
 
@@ -61,30 +68,30 @@ export default function LiveWindowBadge({ roomId, status, activeUntil }: Props) 
     <div className="flex flex-col gap-2">
       <div className="flex items-center justify-between gap-2">
         {live && until ? (
-          <StatusPill kind="live">חי · עד {hhmm(until)}</StatusPill>
+          <StatusPill kind="live">{t.liveWindow.liveUntil(hhmm(until))}</StatusPill>
         ) : status === 'archived' ? (
-          <StatusPill kind="archived">בארכיון</StatusPill>
+          <StatusPill kind="archived">{t.liveWindow.archived}</StatusPill>
         ) : status === 'ended' ? (
-          <StatusPill kind="ended">הסתיים</StatusPill>
+          <StatusPill kind="ended">{t.liveWindow.ended}</StatusPill>
         ) : (
-          <StatusPill kind="expired">לא פעיל</StatusPill>
+          <StatusPill kind="expired">{t.liveWindow.inactive}</StatusPill>
         )}
         {live && (
           <span className="text-[12px] text-ink-3">
-            נשארו {hours > 0 ? `${hours} שע׳ ו־` : ''}{minutes} דק׳
+            {t.liveWindow.timeLeft(hours, minutes)}
           </span>
         )}
       </div>
       {status !== 'archived' && (
         <div className="flex gap-2">
           <Button size="sm" onClick={() => setStatus('active')} disabled={busy} className="flex-1">
-            {live ? 'הארכה ל־12 שעות' : 'הפעלה ל־12 שעות'}
+            {live ? t.liveWindow.extend : t.liveWindow.activate}
           </Button>
           {live && !confirmEnd && (
-            <Button size="sm" onClick={() => setConfirmEnd(true)} disabled={busy}>סיום</Button>
+            <Button size="sm" onClick={() => setConfirmEnd(true)} disabled={busy}>{t.liveWindow.end}</Button>
           )}
           {live && confirmEnd && (
-            <Button variant="primary" size="sm" onClick={() => setStatus('ended')} disabled={busy}>אישור הסיום</Button>
+            <Button variant="primary" size="sm" onClick={() => setStatus('ended')} disabled={busy}>{t.liveWindow.confirmEnd}</Button>
           )}
         </div>
       )}

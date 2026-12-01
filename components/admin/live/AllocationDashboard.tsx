@@ -17,8 +17,12 @@ import LobbyScene from './LobbyScene'
 import { WinnersBoard, ValuesSlide, TotalsChart } from './ResultsSlides'
 import StatusPill from '@/components/game/StatusPill'
 import { Button } from '@/components/game/ui'
-import { UNIT_LABEL, fmt } from '@/components/game/units'
+import { fmt } from '@/components/game/units'
 import { summarizeAllocation, sortRoundsByTrait, type AllocationBidRow } from '@/lib/game/allocation'
+import { useDir, useLocale } from '@/lib/i18n/client'
+import { liveDict } from '@/lib/i18n/dict/live'
+import { commonDict } from '@/lib/i18n/dict/common'
+import { localeHeaders } from '@/lib/i18n/locale'
 
 interface Props extends LiveShellProps {
   room: Room
@@ -34,17 +38,14 @@ interface Person { id: string; display_name: string }
 type Phase = 'waiting' | 'open' | 'closed'
 type Slide = 'winners' | 'values' | 'chart'
 
-const SLIDES: Array<[Slide, string]> = [
-  ['winners', 'הזוכים'],
-  ['values', 'מה הקבוצה מעריכה'],
-  ['chart', 'סך ההשקעה בכל פריט'],
-]
+/** The results slides in order; their titles come from the dictionary. */
+const SLIDES: Slide[] = ['winners', 'values', 'chart']
 
 /**
  * Facilitator controls + projected display for the budget-allocation mode.
  * While the allocation is open the room only sees participation, not
- * amounts; the per-trait results are revealed when it closes, on two
- * slides: "הזוכים" and "מה הקבוצה מעריכה".
+ * amounts; the per-trait results are revealed when it closes, on the
+ * slides "Winners", "What the group values" and "Total invested per item".
  */
 export default function AllocationDashboard({ room, traits, drawerOpen, onDrawerClose }: Props) {
   const supabase = useMemo(() => createClient(), [])
@@ -57,6 +58,11 @@ export default function AllocationDashboard({ room, traits, drawerOpen, onDrawer
   const [slide, setSlide] = useState<Slide>('winners')
   const [replay, setReplay] = useState(0)
   const roundIdsRef = useRef<string[]>([])
+  const locale = useLocale()
+  const dir = useDir()
+  const t = liveDict[locale]
+  const tl = t.allocation
+  const tc = commonDict[locale]
 
   const sortedTraits = useMemo(
     () => [...traits].sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0)),
@@ -127,20 +133,23 @@ export default function AllocationDashboard({ room, traits, drawerOpen, onDrawer
     }
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Keyboard: the results slides step with the arrow keys (left = next in RTL).
+  // Keyboard: the results slides step with the arrow keys, forward in the
+  // reading direction (Hebrew: left = next; English: right = next).
   useEffect(() => {
     if (phase !== 'closed') return
+    const nextKey = dir === 'rtl' ? 'ArrowLeft' : 'ArrowRight'
+    const prevKey = dir === 'rtl' ? 'ArrowRight' : 'ArrowLeft'
     const onKey = (e: KeyboardEvent) => {
-      const step = e.key === 'ArrowLeft' ? 1 : e.key === 'ArrowRight' ? -1 : 0
+      const step = e.key === nextKey ? 1 : e.key === prevKey ? -1 : 0
       if (!step) return
       setSlide(cur => {
-        const i = SLIDES.findIndex(([id]) => id === cur)
-        return SLIDES[Math.min(SLIDES.length - 1, Math.max(0, i + step))][0]
+        const i = SLIDES.indexOf(cur)
+        return SLIDES[Math.min(SLIDES.length - 1, Math.max(0, i + step))]
       })
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [phase])
+  }, [phase, dir])
 
   function showMsg(type: 'success' | 'error', text: string) {
     setMessage({ type, text })
@@ -152,13 +161,13 @@ export default function AllocationDashboard({ room, traits, drawerOpen, onDrawer
     try {
       const res = await fetch('/api/admin/open-allocation', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...localeHeaders(locale) },
         body: JSON.stringify({ roomId: room.id }),
       })
       const data = await res.json()
-      if (!res.ok) { showMsg('error', data.error ?? 'שגיאה'); return }
+      if (!res.ok) { showMsg('error', data.error ?? tc.genericError); return }
       await refreshRounds()
-    } catch { showMsg('error', 'שגיאת רשת') }
+    } catch { showMsg('error', t.networkError) }
     finally { setLoading(false) }
   }
 
@@ -168,20 +177,20 @@ export default function AllocationDashboard({ room, traits, drawerOpen, onDrawer
     try {
       const res = await fetch('/api/admin/close-allocation', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...localeHeaders(locale) },
         body: JSON.stringify({ roomId: room.id }),
       })
       const data = await res.json()
-      if (!res.ok) { showMsg('error', data.error ?? 'שגיאה בסגירת המכירה'); return }
+      if (!res.ok) { showMsg('error', data.error ?? tl.closeFailed); return }
       setSlide('winners')
       setReplay(k => k + 1)
       await refreshRounds()
-    } catch { showMsg('error', 'שגיאת רשת') }
+    } catch { showMsg('error', t.networkError) }
     finally { setLoading(false) }
   }
 
   async function handleAfterReset() {
-    showMsg('success', 'הסשן אופס')
+    showMsg('success', t.reset.done)
     await refreshRounds()
     await fetchPeople()
   }
@@ -202,28 +211,28 @@ export default function AllocationDashboard({ room, traits, drawerOpen, onDrawer
 
   const drawer = (
     <>
-      <DrawerSection title="חלון ההפעלה">
+      <DrawerSection title={t.drawer.liveWindow}>
         <LiveWindowBadge roomId={room.id} activeUntil={room.active_until ?? null} status={room.status} />
       </DrawerSection>
-      <DrawerSection title="מצב">
+      <DrawerSection title={t.drawer.status}>
         <div className="flex items-center justify-between gap-2">
-          {phase === 'open' ? <StatusPill kind="open">המכירה פתוחה</StatusPill> : phase === 'closed' ? <StatusPill kind="closed">המכירה נסגרה</StatusPill> : <StatusPill kind="draft">ממתינים לפתיחה</StatusPill>}
-          <span className="text-[13px] text-ink-3">{people.length} משתתפים · {phase === 'waiting' ? '—' : allocatorCount} שלחו</span>
+          {phase === 'open' ? <StatusPill kind="open">{tl.saleOpen}</StatusPill> : phase === 'closed' ? <StatusPill kind="closed">{tl.saleClosed}</StatusPill> : <StatusPill kind="draft">{tl.waitingToOpen}</StatusPill>}
+          <span className="text-[13px] text-ink-3">{tl.drawerCounts(people.length, phase === 'waiting' ? '—' : String(allocatorCount))}</span>
         </div>
         {phase === 'closed' && (
           <div className="flex flex-wrap gap-2">
-            {SLIDES.map(([id, label]) => (
-              <Button key={id} size="sm" onClick={() => setSlide(id)} aria-pressed={slide === id} className={slide === id ? '!bg-ink !text-white' : ''}>{label}</Button>
+            {SLIDES.map(id => (
+              <Button key={id} size="sm" onClick={() => setSlide(id)} aria-pressed={slide === id} className={slide === id ? '!bg-ink !text-white' : ''}>{tl.slides[id]}</Button>
             ))}
-            <Button size="sm" onClick={() => setReplay(k => k + 1)}>הפעלת החשיפה מחדש</Button>
+            <Button size="sm" onClick={() => setReplay(k => k + 1)}>{tl.replay}</Button>
           </div>
         )}
-        {phase === 'closed' && <p className="m-0 text-[12px] text-ink-3">למכירה חוזרת יש לאפס את הסשן.</p>}
+        {phase === 'closed' && <p className="m-0 text-[12px] text-ink-3">{tl.resetToRerun}</p>}
       </DrawerSection>
-      <DrawerSection title="הצטרפות">
+      <DrawerSection title={t.drawer.join}>
         <JoinShare slug={room.slug} />
       </DrawerSection>
-      <DrawerSection title="פריטי המכירה">
+      <DrawerSection title={t.drawer.items}>
         <ol className="m-0 flex list-none flex-col gap-1 p-0 text-[13px] text-ink-2">
           {sortedTraits.map((t, i) => (
             <li key={t.id} className="flex items-center gap-2">
@@ -233,17 +242,13 @@ export default function AllocationDashboard({ room, traits, drawerOpen, onDrawer
           ))}
         </ol>
       </DrawerSection>
-      <DrawerSection title="תרגול ואיפוס">
+      <DrawerSection title={t.drawer.rehearsal}>
         <ResetControl roomId={room.id} disabled={loading} onReset={handleAfterReset} onError={text => showMsg('error', text)} />
       </DrawerSection>
     </>
   )
 
-  const subline = (
-    <>
-      <span className="num">{fmt(room.starting_coins)}</span> {UNIT_LABEL} לכל אחד, <span className="num">{lotCount}</span> פריטים. מה שווה לכם יותר?
-    </>
-  )
+  const subline = t.stage.lobbySub(<span className="num">{fmt(room.starting_coins)}</span>, tc.unit, <span className="num">{lotCount}</span>, lotCount)
 
   return (
     <LiveFrame drawer={drawer} drawerOpen={drawerOpen} onDrawerClose={onDrawerClose} message={message} busy={loading}>
@@ -252,17 +257,17 @@ export default function AllocationDashboard({ room, traits, drawerOpen, onDrawer
           room={room}
           live={phase === 'open'}
           end={phase === 'closed' ? (
-            <div className="flex gap-1 rounded-full border-[3px] border-ink bg-card p-1 shadow-piece-sm" role="tablist" aria-label="שקפי התוצאות">
-              {SLIDES.map(([id, label]) => (
+            <div className="flex gap-1 rounded-full border-[3px] border-ink bg-card p-1 shadow-piece-sm" role="tablist" aria-label={tl.slidesLabel}>
+              {SLIDES.map(id => (
                 <button
                   key={id}
                   type="button"
                   role="tab"
                   aria-selected={slide === id}
                   onClick={() => setSlide(id)}
-                  className={`rounded-full px-5 py-1.5 text-[22px] font-semibold transition-colors ${slide === id ? 'bg-ink text-white' : 'text-ink-2 hover:text-ink'}`}
+                  className={`whitespace-nowrap rounded-full px-5 py-1.5 text-[22px] font-semibold transition-colors ${slide === id ? 'bg-ink text-white' : 'text-ink-2 hover:text-ink'}`}
                 >
-                  {label}
+                  {tl.slides[id]}
                 </button>
               ))}
             </div>
@@ -272,16 +277,16 @@ export default function AllocationDashboard({ room, traits, drawerOpen, onDrawer
         {phase === 'waiting' && (
           <div className="min-h-0 flex-1 pt-6">
             <LobbyScene
-              headline="המכירה נפתחת"
+              headline={t.stage.lobbyHeadline}
               sub={subline}
               count={people.length}
-              countLabel="נכנסו"
+              countLabel={t.stage.joined}
               people={wall}
               slug={room.slug}
-              note="כשכולם בפנים, פותחים את המכירה. כל הפריטים ייפתחו יחד."
+              note={tl.waitingNote}
               action={
                 <StageButton onClick={handleOpen} disabled={loading || sortedTraits.length === 0}>
-                  {loading ? 'פותחים…' : 'פתיחת המכירה'}
+                  {loading ? t.stage.opening : tl.openSale}
                 </StageButton>
               }
             />
@@ -291,17 +296,17 @@ export default function AllocationDashboard({ room, traits, drawerOpen, onDrawer
         {phase === 'open' && (
           <div className="min-h-0 flex-1 pt-6">
             <LobbyScene
-              headline="המכירה פתוחה"
+              headline={tl.openHeadline}
               sub={subline}
               count={allocatorCount}
-              countLabel={<>מתוך <span className="num">{people.length}</span> שלחו</>}
+              countLabel={tl.sentOf(<span className="num">{people.length}</span>)}
               people={wall}
               slug={room.slug}
-              note="אפשר לסגור גם לפני שכולם שלחו. מי שלא שלח לא נכלל בחישוב."
+              note={tl.openNote}
               action={confirmClose ? (
-                <StageConfirm question="לסגור את המכירה? מי שלא שלח לא נכלל." onConfirm={handleClose} onCancel={() => setConfirmClose(false)} busy={loading} />
+                <StageConfirm question={tl.closeQuestion} onConfirm={handleClose} onCancel={() => setConfirmClose(false)} busy={loading} />
               ) : (
-                <StageButton check onClick={() => setConfirmClose(true)} disabled={loading}>סגירת המכירה</StageButton>
+                <StageButton check onClick={() => setConfirmClose(true)} disabled={loading}>{tl.closeSale}</StageButton>
               )}
             />
           </div>
@@ -310,7 +315,7 @@ export default function AllocationDashboard({ room, traits, drawerOpen, onDrawer
         {phase === 'closed' && (
           <div className={`grid min-h-0 flex-1 ${slide === 'winners' ? 'grid-rows-[104px_minmax(0,1fr)] gap-y-[22px] pt-[22px]' : 'grid-rows-[96px_minmax(0,1fr)] gap-y-3 pt-2'}`}>
             <h1 className={`m-0 self-end font-bold leading-none tracking-[-.015em] text-ink ${slide === 'chart' ? 'text-[96px]' : 'text-[112px]'}`}>
-              {SLIDES.find(([id]) => id === slide)?.[1]}
+              {tl.slides[slide]}
             </h1>
             {slide === 'winners' ? <WinnersBoard results={inOrder} replayKey={replay} />
               : slide === 'values' ? <ValuesSlide ranked={ranked} replayKey={replay} />

@@ -182,7 +182,7 @@ const he = {
     itemsHint: 'הסדר כאן הוא הסדר במסך ובטלפונים. הקטגוריה קובעת את הפרופיל האישי של המשתתף.',
 
     lockedBar: (isLive: boolean, participants: number, rounds: number): string =>
-      `הסשן ${isLive ? 'חי' : 'הופעל'} ויש בו ${participants} משתתפים${rounds > 0 ? ` ו־${rounds} סבבים` : ''}, לכן הגדרות המשחק והפריטים נעולים. אפשר לשנות שם, לקוח ולוגו.`,
+      `הסשן ${isLive ? 'חי' : 'הופעל'} ויש בו ${participants} משתתפים${rounds > 0 ? ` ו־${rounds} סבבים` : ''}, לכן הגדרות המשחק והפריטים נעולים. אפשר לשנות שם, לקוח, לוגו ושפה.`,
     saving: 'שומרים…',
     saveDraft: 'שמירה כטיוטה',
     saveChanges: 'שמירת השינויים',
@@ -419,7 +419,7 @@ const en: StaffDict = {
     itemsHint: 'The order here is the order on the screen and on phones. The category shapes each participant’s personal profile.',
 
     lockedBar: (isLive, participants, rounds) =>
-      `The session ${isLive ? 'is live' : 'has been live'} and has ${participants} ${participants === 1 ? 'participant' : 'participants'}${rounds > 0 ? ` and ${rounds} ${rounds === 1 ? 'round' : 'rounds'}` : ''}, so the game settings and items are locked. You can still change the name, client and logo.`,
+      `The session ${isLive ? 'is live' : 'has been live'} and has ${participants} ${participants === 1 ? 'participant' : 'participants'}${rounds > 0 ? ` and ${rounds} ${rounds === 1 ? 'round' : 'rounds'}` : ''}, so the game settings and items are locked. You can still change the name, client, logo and language.`,
     saving: 'Saving…',
     saveDraft: 'Save as draft',
     saveChanges: 'Save changes',

@@ -4,8 +4,10 @@ import { useEffect, useRef, useState } from 'react'
 import type { AllocationTraitResult } from '@/lib/game/allocation'
 import { fmt } from '@/components/game/units'
 import { useReducedMotion } from '@/components/game/useReducedMotion'
+import { useT } from '@/lib/i18n/client'
+import { liveDict } from '@/lib/i18n/dict/live'
 
-/* ── "הזוכים": version A prize board ───────────────────────────────── */
+/* ── "Winners": version A prize board ──────────────────────────────── */
 
 interface WinnersProps {
   /** Results in the fixed statement order. */
@@ -15,17 +17,18 @@ interface WinnersProps {
 }
 
 export function WinnersBoard({ results, replayKey = 0 }: WinnersProps) {
+  const t = useT(liveDict).results
   const cols = 5
   const rows = Math.max(1, Math.ceil(results.length / cols))
   return (
     <div
       key={replayKey}
-      className="grid min-h-0 gap-[22px] pb-2 pl-2 [perspective:1600px]"
+      className="grid min-h-0 gap-[22px] pb-2 pe-2 [perspective:1600px]"
       style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`, gridTemplateRows: `repeat(${rows}, minmax(0, 1fr))` }}
     >
       {results.map((r, i) => {
         const names = r.winnerNames
-        const shown = names.length > 3 ? [...names.slice(0, 3), `ועוד ${names.length - 3}`] : names
+        const shown = names.length > 3 ? [...names.slice(0, 3), t.more(names.length - 3)] : names
         const unsold = names.length === 0
         return (
           <article
@@ -39,7 +42,7 @@ export function WinnersBoard({ results, replayKey = 0 }: WinnersProps) {
             <div className="h-[10px] shrink-0 border-b-4 border-ink bg-sun" />
             <div className="flex min-h-0 flex-1 flex-col px-5 pt-2">
               {unsold ? (
-                <span className="text-[44px] font-bold leading-none text-ink-3">לא נמכרה</span>
+                <span className="text-[44px] font-bold leading-none text-ink-3">{t.unsold}</span>
               ) : (
                 shown.map(n => <span key={n} className="text-[44px] font-bold leading-none">{n}</span>)
               )}
@@ -56,7 +59,7 @@ export function WinnersBoard({ results, replayKey = 0 }: WinnersProps) {
   )
 }
 
-/* ── "מה הקבוצה מעריכה": version A podium + table ──────────────────── */
+/* ── "What the group values": version A podium + table ─────────────── */
 
 function CountUp({ to, ms, run }: { to: number; ms: number; run: boolean }) {
   const reduce = useReducedMotion()
@@ -96,6 +99,7 @@ export function ValuesSlide({ ranked, replayKey = 0 }: ValuesProps) {
 
 function ValuesReveal({ ranked }: { ranked: AllocationTraitResult[] }) {
   const reduce = useReducedMotion()
+  const t = useT(liveDict).results
   // Reveal: bars 3, 2, 1 grow 1100ms apart, each info fades after its bar, then the table rows.
   const [stage, setStage] = useState({ bars: new Set<number>(), info: new Set<number>(), rows: 0 })
   const tableRows = ranked.slice(3)
@@ -125,6 +129,7 @@ function ValuesReveal({ ranked }: { ranked: AllocationTraitResult[] }) {
 
   return (
     <div className="grid min-h-0 grid-rows-[372px_minmax(0,1fr)] gap-[12px]">
+      {/* Podium order 2, 1, 3 from the start side: flex mirrors it with the direction. */}
       <div className="flex h-[372px] items-end justify-center gap-7 border-b-[5px] border-ink">
         {[2, 1, 3].map(r => {
           const item = place(r)
@@ -142,7 +147,7 @@ function ValuesReveal({ ranked }: { ranked: AllocationTraitResult[] }) {
                   <CountUp to={item.totalAllocated} ms={900} run={shown} />
                 </span>
                 <span className="text-[28px] text-ink-2">
-                  <span className="num">{item.supporterCount}</span> {item.supporterCount === 1 ? 'משקיע' : 'משקיעים'}
+                  <span className="num">{item.supporterCount}</span> {t.investors(item.supporterCount)}
                 </span>
               </div>
               <div
@@ -155,12 +160,12 @@ function ValuesReveal({ ranked }: { ranked: AllocationTraitResult[] }) {
           )
         })}
       </div>
-      <div className="flex min-h-0 flex-col overflow-hidden rounded-[24px] border-4 border-ink bg-card shadow-piece-xl" role="table" aria-label="מקומות 4 ואילך">
+      <div className="flex min-h-0 flex-col overflow-hidden rounded-[24px] border-4 border-ink bg-card shadow-piece-xl" role="table" aria-label={t.tableLabel}>
         <div className="grid h-11 grid-cols-[110px_minmax(0,1fr)_360px_320px] items-center border-b-[3px] border-ink text-[24px] font-semibold text-ink-3" role="row">
           <span className="px-6" role="columnheader">#</span>
-          <span className="px-6" role="columnheader">פריט</span>
-          <span className="px-6" role="columnheader">סה״כ השקעה</span>
-          <span className="px-6" role="columnheader">מספר משקיעים</span>
+          <span className="truncate px-6" role="columnheader">{t.colItem}</span>
+          <span className="truncate px-6" role="columnheader">{t.colTotal}</span>
+          <span className="truncate px-6" role="columnheader">{t.colInvestors}</span>
         </div>
         {tableRows.map((item, i) => (
           <div
@@ -182,7 +187,7 @@ function ValuesReveal({ ranked }: { ranked: AllocationTraitResult[] }) {
   )
 }
 
-/* ── "סך ההשקעה בכל פריט": every statement as a bar ───────────────── */
+/* ── "Total invested per item": every statement as a bar ────────────── */
 
 interface ChartProps {
   /** Results ranked as lib/game/allocation computes them (highest total first). */
@@ -197,8 +202,9 @@ const LABEL_SLOT_PX = 190
 
 /**
  * One horizontal bar per statement, longest first, growing from the start
- * (right) edge. A single measure, so no legend: the slide title names it,
- * and each bar carries its total in ink. Remounts on replay.
+ * edge (right in Hebrew, left in English), its rounded data end on the end
+ * side. A single measure, so no legend: the slide title names it, and each
+ * bar carries its total in ink. Remounts on replay.
  */
 export function TotalsChart({ ranked, replayKey = 0 }: ChartProps) {
   return <TotalsBars key={replayKey} ranked={ranked} />
@@ -206,6 +212,7 @@ export function TotalsChart({ ranked, replayKey = 0 }: ChartProps) {
 
 function TotalsBars({ ranked }: { ranked: AllocationTraitResult[] }) {
   const reduce = useReducedMotion()
+  const t = useT(liveDict).results
   const [grown, setGrown] = useState(false)
   useEffect(() => {
     const t = setTimeout(() => setGrown(true), reduce ? 0 : 150)
@@ -219,7 +226,7 @@ function TotalsBars({ ranked }: { ranked: AllocationTraitResult[] }) {
   const font = Math.min(34, Math.max(16, Math.round(rowH * 0.48)))
 
   return (
-    <div className="flex min-h-0 flex-col justify-center rounded-[24px] border-4 border-ink bg-card px-10 py-6 shadow-piece-xl" role="table" aria-label="סך ההשקעה בכל פריט">
+    <div className="flex min-h-0 flex-col justify-center rounded-[24px] border-4 border-ink bg-card px-10 py-6 shadow-piece-xl" role="table" aria-label={t.chartLabel}>
       {ranked.map((r, i) => {
         const pct = (r.totalAllocated / max) * 100
         return (
@@ -228,7 +235,7 @@ function TotalsBars({ ranked }: { ranked: AllocationTraitResult[] }) {
             <span role="cell" className="flex min-w-0 items-center gap-4">
               <span
                 aria-hidden="true"
-                className={`block shrink-0 rounded-l-[12px] rounded-r-[4px] border-[3px] border-ink shadow-piece-sm transition-[width] duration-[900ms] ease-[var(--ease-out-expo)] ${i === 0 ? 'bg-sun' : 'bg-sun-tint'}`}
+                className={`block shrink-0 rounded-e-[12px] rounded-s-[4px] border-[3px] border-ink shadow-piece-sm transition-[width] duration-[900ms] ease-[var(--ease-out-expo)] ${i === 0 ? 'bg-sun' : 'bg-sun-tint'}`}
                 style={{ height: barH, width: grown ? `max(6px, calc((100% - ${LABEL_SLOT_PX}px) * ${pct / 100}))` : 0, transitionDelay: reduce ? '0ms' : `${i * 70}ms` }}
               />
               <span className="num shrink-0 text-ink">{fmt(r.totalAllocated)}</span>

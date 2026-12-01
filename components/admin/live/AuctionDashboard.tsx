@@ -25,8 +25,12 @@ import SoldStamp from '@/components/game/SoldStamp'
 import CountdownLine from '@/components/game/CountdownLine'
 import StatusPill from '@/components/game/StatusPill'
 import { Button } from '@/components/game/ui'
-import { UNIT_LABEL, fmt } from '@/components/game/units'
+import { fmt } from '@/components/game/units'
 import { useReducedMotion } from '@/components/game/useReducedMotion'
+import { useLocale } from '@/lib/i18n/client'
+import { liveDict } from '@/lib/i18n/dict/live'
+import { commonDict } from '@/lib/i18n/dict/common'
+import { localeHeaders } from '@/lib/i18n/locale'
 
 interface Props extends LiveShellProps {
   room: Room
@@ -57,6 +61,10 @@ export default function AuctionDashboard({ room, traits, initialRound, drawerOpe
   const [closeResult, setCloseResult] = useState<{ price: number; winnerName: string | null } | null>(null)
   const supabase = useMemo(() => createClient(), [])
   const reduce = useReducedMotion()
+  const locale = useLocale()
+  const t = liveDict[locale]
+  const ta = t.auction
+  const tc = commonDict[locale]
   // Keep a ref to currentRound so realtime callbacks always see the latest value
   const currentRoundRef = useRef<AuctionRound | null>(initialRound)
   const closingTimers = useRef<ReturnType<typeof setTimeout>[]>([])
@@ -193,21 +201,21 @@ export default function AuctionDashboard({ room, traits, initialRound, drawerOpe
     try {
       const res = await fetch('/api/admin/open-round', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...localeHeaders(locale) },
         body: JSON.stringify({ roomId: room.id, traitId: nextTrait.id }),
       })
       const data = await res.json()
-      if (!res.ok) { showMsg('error', data.error ?? 'שגיאה'); return }
+      if (!res.ok) { showMsg('error', data.error ?? tc.genericError); return }
       setClosing(null)
       setCloseResult(null)
       await refreshRound()
-    } catch { showMsg('error', 'שגיאת רשת') }
+    } catch { showMsg('error', t.networkError) }
     finally { setLoading(false) }
   }
 
   /**
    * Closes the round on the server, and only then plays the closing moment:
-   * "N · פעם ראשונה", "N · פעם שנייה", the strike, the sold state.
+   * "N · Going once", "N · Going twice", the strike, the sold state.
    */
   async function handleCloseRound() {
     if (!currentRound || currentRound.status !== 'open' || closing) return
@@ -216,11 +224,11 @@ export default function AuctionDashboard({ room, traits, initialRound, drawerOpe
     try {
       const res = await fetch('/api/admin/close-round', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...localeHeaders(locale) },
         body: JSON.stringify({ roomId: room.id, roundId: currentRound.id }),
       })
       const data = await res.json()
-      if (!res.ok) { showMsg('error', data.error ?? 'שגיאה בסגירת הסבב'); return }
+      if (!res.ok) { showMsg('error', data.error ?? ta.closeFailed); return }
       const winnerId: string | null = data.winnerId ?? null
       const price: number = Number(data.winningAmount ?? 0)
       const winnerName = winnerId ? bids.find(b => b.participant_id === winnerId)?.participant?.display_name ?? null : null
@@ -236,12 +244,12 @@ export default function AuctionDashboard({ room, traits, initialRound, drawerOpe
         setClosing('sold')
       }
       refreshRound()
-    } catch { showMsg('error', 'שגיאת רשת') }
+    } catch { showMsg('error', t.networkError) }
     finally { setLoading(false) }
   }
 
   async function handleAfterReset() {
-    showMsg('success', 'הסשן אופס')
+    showMsg('success', t.reset.done)
     setCurrentRound(null)
     setBids([])
     setClosing(null)
@@ -286,40 +294,40 @@ export default function AuctionDashboard({ room, traits, initialRound, drawerOpe
   const ladder: LadderBid[] = bids.map(b => ({ key: `${b.participant_id}-${b.amount}`, participantId: b.participant_id, name: b.participant?.display_name ?? '—', amount: b.amount }))
 
   const queueAction = confirmClose ? (
-    <StageConfirm question="לסגור את הסבב? ההצעה הגבוהה תזכה." onConfirm={handleCloseRound} onCancel={() => setConfirmClose(false)} busy={loading} />
+    <StageConfirm question={ta.closeQuestion} onConfirm={handleCloseRound} onCancel={() => setConfirmClose(false)} busy={loading} />
   ) : isOpen && closing === null ? (
-    <StageButton check onClick={() => setConfirmClose(true)} disabled={loading}>סגירת הסבב</StageButton>
+    <StageButton check onClick={() => setConfirmClose(true)} disabled={loading}>{ta.closeRound}</StageButton>
   ) : closing !== null && closing !== 'sold' ? (
-    <StageButton disabled>סוגרים…</StageButton>
+    <StageButton disabled>{t.stage.closing}</StageButton>
   ) : traitQueue.length > 0 ? (
-    <StageButton onClick={handleOpenRound} disabled={loading}>{loading ? 'פותחים…' : 'פתיחת הפריט הבא'}</StageButton>
+    <StageButton onClick={handleOpenRound} disabled={loading}>{loading ? t.stage.opening : ta.openNext}</StageButton>
   ) : (
-    <StageButton disabled>כל הפריטים נמכרו</StageButton>
+    <StageButton disabled>{ta.allSold}</StageButton>
   )
 
   const drawer = (
     <>
-      <DrawerSection title="חלון ההפעלה">
+      <DrawerSection title={t.drawer.liveWindow}>
         <LiveWindowBadge roomId={room.id} activeUntil={room.active_until ?? null} status={room.status} />
       </DrawerSection>
-      <DrawerSection title="מצב">
+      <DrawerSection title={t.drawer.status}>
         <div className="flex items-center justify-between gap-2">
-          {isOpen ? <StatusPill kind="open">סבב פתוח</StatusPill> : isClosed ? <StatusPill kind="closed">הסבב נסגר</StatusPill> : <StatusPill kind="draft">ממתינים</StatusPill>}
-          <span className="text-[13px] text-ink-3">{people.length} משתתפים · {bids.length} הצעות</span>
+          {isOpen ? <StatusPill kind="open">{ta.roundOpen}</StatusPill> : isClosed ? <StatusPill kind="closed">{ta.roundClosed}</StatusPill> : <StatusPill kind="draft">{ta.waiting}</StatusPill>}
+          <span className="text-[13px] text-ink-3">{ta.drawerCounts(people.length, bids.length)}</span>
         </div>
         {!currentRound && (
           <Button variant="primary" size="sm" onClick={handleOpenRound} disabled={loading || traitQueue.length === 0 || isOpen} className="w-full">
-            {traitQueue[0] ? `פתיחת סבב: ${traitQueue[0].title}` : 'אין פריטים לפתיחה'}
+            {traitQueue[0] ? ta.openRoundFor(traitQueue[0].title) : ta.noItems}
           </Button>
         )}
       </DrawerSection>
-      <DrawerSection title="הצטרפות">
+      <DrawerSection title={t.drawer.join}>
         <JoinShare slug={room.slug} />
       </DrawerSection>
       <DrawerSection>
         <TraitQueue queue={traitQueue} usedTraits={usedTraits} disabled={loading || isOpen} onReorder={reorderQueue} />
       </DrawerSection>
-      <DrawerSection title="תרגול ואיפוס">
+      <DrawerSection title={t.drawer.rehearsal}>
         <ResetControl roomId={room.id} disabled={loading} onReset={handleAfterReset} onError={text => showMsg('error', text)} />
       </DrawerSection>
     </>
@@ -328,22 +336,22 @@ export default function AuctionDashboard({ room, traits, initialRound, drawerOpe
   return (
     <LiveFrame drawer={drawer} drawerOpen={drawerOpen} onDrawerClose={onDrawerClose} message={message} busy={loading}>
       <div className="flex h-full flex-col px-24 pb-14 pt-16">
-        <StageMeta room={room} live={isOpen} note={<><span className="num">{people.length}</span> משתתפים</>} />
+        <StageMeta room={room} live={isOpen} note={t.stage.participants(<span className="num">{people.length}</span>, people.length)} />
 
         {/* Waiting for the first lot: the lobby with the QR */}
         {!currentRound && (
           <div className="min-h-0 flex-1 pt-6">
             <LobbyScene
-              headline="המכירה נפתחת"
-              sub={<><span className="num">{fmt(room.starting_coins)}</span> {UNIT_LABEL} לכל אחד, <span className="num">{localTraits.length}</span> פריטים. מה שווה לכם יותר?</>}
+              headline={t.stage.lobbyHeadline}
+              sub={t.stage.lobbySub(<span className="num">{fmt(room.starting_coins)}</span>, tc.unit, <span className="num">{localTraits.length}</span>, localTraits.length)}
               count={people.length}
-              countLabel="נכנסו"
+              countLabel={t.stage.joined}
               people={people}
               slug={room.slug}
-              note="סורקים את הקוד, נרשמים בשם, וממתינים לפתיחת הפריט הראשון."
+              note={ta.lobbyNote}
               action={
                 <StageButton onClick={handleOpenRound} disabled={loading || traitQueue.length === 0}>
-                  {loading ? 'פותחים…' : 'פתיחת סבב'}
+                  {loading ? t.stage.opening : ta.openRound}
                 </StageButton>
               }
             />
@@ -361,12 +369,12 @@ export default function AuctionDashboard({ room, traits, initialRound, drawerOpe
                   {/* The price token */}
                   <div className="flex flex-row-reverse items-center gap-9">
                     <span className="max-w-[7em] text-[30px] font-medium text-ink-2">
-                      {soldView ? (unsold ? 'הפריט נשאר ללא הצעות' : 'מחיר הסגירה') : timer.overtime && room.default_round_seconds ? 'הזמן נגמר · ממתינים לסגירת הסבב' : 'ההצעה הגבוהה'}
+                      {soldView ? (unsold ? ta.priceUnsold : ta.priceSold) : timer.overtime && room.default_round_seconds ? ta.priceOvertime : ta.priceOpen}
                     </span>
                     <div className={`relative flex h-[300px] w-[300px] shrink-0 flex-col items-center justify-center gap-0.5 rounded-full border-[5px] border-ink text-[118px] font-bold leading-none text-ink shadow-piece-xl transition-colors duration-[400ms] ${soldView ? 'bg-card' : 'bg-sun'}`}>
                       <span aria-hidden="true" className="pointer-events-none absolute inset-4 rounded-full border-4 border-dashed border-ink/30" />
                       <NumberRoller value={soldView ? price : highestBid} />
-                      <span className="text-[28px] font-semibold leading-none">{UNIT_LABEL}</span>
+                      <span className="text-[28px] font-semibold leading-none">{tc.unit}</span>
                     </div>
                   </div>
 
@@ -376,17 +384,17 @@ export default function AuctionDashboard({ room, traits, initialRound, drawerOpe
                       <span className="gm-pop inline-flex"><ParticipantMark name={leader.participant?.display_name} size={108} tone="sky" shadow /></span>
                       <div className="flex flex-col gap-0.5">
                         <b className="text-[58px] font-bold leading-none text-ink">{leader.participant?.display_name}</b>
-                        <span className="text-[24px] text-ink-2">{tiedAtTop > 1 ? 'בראש המכירה · הגיע לסכום ראשון' : 'בראש המכירה'}</span>
+                        <span className="text-[24px] text-ink-2">{tiedAtTop > 1 ? ta.leadingTie : ta.leading}</span>
                       </div>
                     </div>
                   )}
                   {(striking || soldView) && (
-                    <div className="absolute bottom-[30px] left-0 z-[7]">
-                      <SoldStamp text={unsold ? 'לא נמכרה' : 'נמכר'} sub={unsold ? undefined : `ל${winnerName}`} animate={striking || (closing === 'sold')} muted={unsold} />
+                    <div className="absolute bottom-[30px] end-0 z-[7]">
+                      <SoldStamp text={unsold ? t.stage.unsold : t.stage.sold} sub={unsold ? undefined : ta.soldTo(winnerName ?? '')} animate={striking || (closing === 'sold')} muted={unsold} />
                     </div>
                   )}
                   {striking && !reduce && (
-                    <span aria-hidden="true" className="gm-ring absolute bottom-[110px] left-[230px] z-[6] -ml-5 -mt-5 h-10 w-10 rounded-full border-4 border-ink" />
+                    <span aria-hidden="true" className="gm-ring absolute bottom-[110px] end-[230px] z-[6] -me-5 -mt-5 h-10 w-10 rounded-full border-4 border-ink" />
                   )}
                 </div>
                 <CountdownLine timer={timer} roundSeconds={room.default_round_seconds} closed={soldView || striking} />
@@ -400,14 +408,14 @@ export default function AuctionDashboard({ room, traits, initialRound, drawerOpe
             {/* Cues and flash of the closing moment */}
             {(closing === 'cue1' || closing === 'cue2') && (
               <div key={closing} aria-live="assertive" className="gm-cue pointer-events-none absolute inset-x-0 bottom-[340px] z-[5] mx-auto w-max rounded-[26px] border-4 border-ink bg-card px-10 pb-[18px] pt-2.5 text-center text-[64px] font-bold text-ink shadow-piece-xl">
-                <span className="num">{fmt(price)}</span> · {closing === 'cue1' ? 'פעם ראשונה' : 'פעם שנייה'}
+                <span className="num">{fmt(price)}</span> · {closing === 'cue1' ? ta.cueOnce : ta.cueTwice}
               </div>
             )}
             {striking && (
               <div aria-hidden="true" className="gm-flash pointer-events-none absolute -inset-24 z-[6] bg-[radial-gradient(ellipse_60%_60%_at_50%_55%,rgba(255,200,61,.55),rgba(255,107,74,.18)_40%,transparent_70%)]" />
             )}
             {soldView && winnerName && (
-              <p className="sr-only" role="status">נמכר ל{winnerName} במחיר {fmt(price)} {UNIT_LABEL}</p>
+              <p className="sr-only" role="status">{ta.soldAnnouncement(winnerName, fmt(price), tc.unit)}</p>
             )}
           </div>
         )}

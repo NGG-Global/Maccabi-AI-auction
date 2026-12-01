@@ -4,6 +4,8 @@ import { useLayoutEffect, useRef } from 'react'
 import ParticipantMark from '@/components/game/ParticipantMark'
 import { fmt } from '@/components/game/units'
 import { useReducedMotion } from '@/components/game/useReducedMotion'
+import { useT } from '@/lib/i18n/client'
+import { liveDict } from '@/lib/i18n/dict/live'
 
 export interface LadderBid { key: string; participantId: string; name: string; amount: number }
 
@@ -22,6 +24,7 @@ export default function BidLadder({ bids, scale = 1, meId = null }: Props) {
   const listRef = useRef<HTMLOListElement>(null)
   const positions = useRef<Map<string, number>>(new Map())
   const reduce = useReducedMotion()
+  const t = useT(liveDict).ladder
   const rows = bids.slice(0, 6)
 
   useLayoutEffect(() => {
@@ -45,10 +48,10 @@ export default function BidLadder({ bids, scale = 1, meId = null }: Props) {
   }, [rows, scale, reduce])
 
   return (
-    <aside className="flex min-h-0 flex-col gap-[14px] self-start rounded-[32px] border-4 border-ink bg-card px-7 py-[30px] shadow-piece-xl" aria-label="הצעות אחרונות">
-      <h3 className="m-0 mb-1.5 text-[34px] font-bold text-ink">הצעות אחרונות</h3>
+    <aside className="flex min-h-0 flex-col gap-[14px] self-start rounded-[32px] border-4 border-ink bg-card px-7 py-[30px] shadow-piece-xl" aria-label={t.title}>
+      <h3 className="m-0 mb-1.5 text-[34px] font-bold text-ink">{t.title}</h3>
       {rows.length === 0 ? (
-        <p className="m-0 text-[26px] text-ink-3">עדיין אין הצעות. הטלפונים פתוחים.</p>
+        <p className="m-0 text-[26px] text-ink-3">{t.empty}</p>
       ) : (
         <ol ref={listRef} className="m-0 flex list-none flex-col gap-3 p-0">
           {rows.map((b, i) => {
@@ -63,7 +66,7 @@ export default function BidLadder({ bids, scale = 1, meId = null }: Props) {
                 <ParticipantMark name={b.name} size={56} tone={top ? 'sky' : 'leaf'} />
                 <span className="min-w-0 flex-1 truncate text-[28px] font-medium text-ink">
                   {b.name}
-                  {mine && <span className="font-semibold text-tomato-text"> · אתם</span>}
+                  {mine && <span className="font-semibold text-tomato-text"> · {t.you}</span>}
                 </span>
                 <span className="num text-[36px] text-ink">{fmt(b.amount)}</span>
               </li>

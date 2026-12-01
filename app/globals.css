@@ -122,6 +122,8 @@ input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
   @keyframes gm-slam-sm { 0% { opacity: 0; transform: rotate(-14deg) scale(2); filter: blur(8px); } 55% { opacity: 1; transform: rotate(-6deg) scale(.96); filter: none; } 100% { opacity: 1; transform: rotate(-7deg) scale(1); } }
   @keyframes gm-ring { 0% { opacity: .9; transform: scale(1); } 100% { opacity: 0; transform: scale(26); } }
   @keyframes gm-flip { 0% { transform: rotateY(-88deg); opacity: 0; } 40% { opacity: 1; } 100% { transform: none; opacity: 1; } }
+  /* The winner cards turn in from the start side: mirrored for left-to-right rooms. */
+  @keyframes gm-flip-ltr { 0% { transform: rotateY(88deg); opacity: 0; } 40% { opacity: 1; } 100% { transform: none; opacity: 1; } }
   @keyframes gm-toast { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
   @keyframes gm-fade { from { opacity: 0; } to { opacity: 1; } }
   @keyframes gm-rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
@@ -136,6 +138,7 @@ input[type="number"] { -moz-appearance: textfield; appearance: textfield; }
   .gm-slam-sm { animation: gm-slam-sm .42s cubic-bezier(.2,.9,.25,1) both; }
   .gm-ring { animation: gm-ring .9s var(--ease-out-expo) both; }
   .gm-flip { animation: gm-flip .8s var(--ease-out-expo) both; }
+  [dir="ltr"] .gm-flip { animation-name: gm-flip-ltr; }
   .gm-toast { animation: gm-toast .4s var(--ease-out-expo) both; }
   .gm-fade { animation: gm-fade .5s ease-out both; }
   .gm-rise { animation: gm-rise .45s var(--ease-out-expo) both; }

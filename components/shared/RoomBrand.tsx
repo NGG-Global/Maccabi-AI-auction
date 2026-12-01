@@ -1,4 +1,4 @@
-import { logoPublicUrl } from '@/lib/storage/logo'
+import { logoPublicUrl } from '@/lib/storage/logo-url'
 
 interface Props {
   title: string

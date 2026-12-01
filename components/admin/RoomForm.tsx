@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { TRAIT_CATEGORIES, type GameMode, type Room, type Trait, type TraitCategory } from '@/lib/types'
 import { isValidSlug, slugify, suggestSlug } from '@/lib/rooms/slug'
@@ -137,15 +137,6 @@ export default function RoomForm({ room, traits, locked, isLive, participantCoun
   const [confirmArchive, setConfirmArchive] = useState(false)
   const [confirmEnd, setConfirmEnd] = useState(false)
   const formRef = useRef<HTMLFormElement>(null)
-
-  // The preview's I18nProvider mirrors the room language onto <html>. This
-  // effect runs after it (parents after children) and puts the staff
-  // language back, so the page keeps its own direction.
-  useEffect(() => {
-    const el = document.documentElement
-    el.lang = staffLocale
-    el.dir = dirOf(staffLocale)
-  }, [formLocale, staffLocale])
 
   // Suggest a slug from the title until the facilitator edits the slug field.
   function handleTitleChange(next: string) {
@@ -467,13 +458,13 @@ export default function RoomForm({ room, traits, locked, isLive, participantCoun
       <aside className="flex flex-col gap-[18px] min-[1100px]:sticky min-[1100px]:top-[18px] min-[1100px]:order-none max-[1099px]:order-first" aria-label={f.previewLabel}>
         <div>
           <p className="m-0 mb-2 text-[13px] font-semibold text-ink-3">{f.previewScreen}</p>
-          <I18nProvider locale={formLocale}>
+          <I18nProvider locale={formLocale} mirror={false}>
             <ScreenPreview gameMode={gameMode} title={title.trim()} clientName={clientName} firstTitle={firstTitle} filledCount={filledCount} coins={coins} />
           </I18nProvider>
         </div>
         <div>
           <p className="m-0 mb-2 text-[13px] font-semibold text-ink-3">{f.previewPhone}</p>
-          <I18nProvider locale={formLocale}>
+          <I18nProvider locale={formLocale} mirror={false}>
             <PhonePreview gameMode={gameMode} coins={coins} />
           </I18nProvider>
           <Hint className="mt-[14px] block">{f.joinLinkHint}</Hint>

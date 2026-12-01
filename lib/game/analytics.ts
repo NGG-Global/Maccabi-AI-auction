@@ -1,5 +1,22 @@
-import type { AuctionRound, Bid, GameMode, Participant } from '@/lib/types'
+import type { AuctionRound, Bid, GameMode, Participant, TraitCategory } from '@/lib/types'
 import { roundWinnerNames } from '@/lib/game/allocation'
+import { DEFAULT_LOCALE, type Locale } from '@/lib/i18n/locale'
+import { commonDict } from '@/lib/i18n/dict/common'
+import { liveDict } from '@/lib/i18n/dict/live'
+
+// ─── Categories ───────────────────────────────────────────────────────────────
+
+/**
+ * The grouping key of rounds whose statement has no category. Never a
+ * stored value: stored categories are the TRAIT_CATEGORIES strings.
+ */
+export const OTHER_CATEGORY = 'other'
+
+/** The label of a category grouping key in the given language. */
+export function categoryLabel(category: string | null, locale: Locale = DEFAULT_LOCALE): string {
+  if (category === null || category === OTHER_CATEGORY) return liveDict[locale].overview.otherCategory
+  return commonDict[locale].categories[category as TraitCategory] ?? category
+}
 
 // ─── Connection status ────────────────────────────────────────────────────────
 
@@ -226,35 +243,40 @@ export function computeCumulativeAnalytics(
 }
 
 /**
- * Generates a Hebrew facilitation insight string based on current round metrics,
- * to prompt group reflection. Returns null when there are no bids yet.
+ * Generates a facilitation insight string (in the given language) based on
+ * current round metrics, to prompt group reflection. Returns null when
+ * there are no bids yet.
  */
-export function generateDiscussionInsight(analytics: CurrentRoundAnalytics): string | null {
+export function generateDiscussionInsight(
+  analytics: CurrentRoundAnalytics,
+  locale: Locale = DEFAULT_LOCALE,
+): string | null {
   const { bidderCount, participationRate, highestBid, averageBid, totalCommitted, traitTitle } =
     analytics
 
   if (bidderCount === 0) return null
 
-  const title = traitTitle ?? 'תכונה זו'
+  const t = liveDict[locale].insights
+  const title = t.subject(traitTitle)
 
   // Very low participation (< 20%)
   if (participationRate < 20) {
-    return `רק ${bidderCount} משתתפים הציעו הצעה על ${title}. שווה לשאול — מה מנע מאחרים להצטרף?`
+    return t.discussion.lowParticipation(bidderCount, title)
   }
 
   // Low-to-medium participation (20–40%) with modest average bid
   if (participationRate < 40 && averageBid !== null && averageBid < 200) {
-    return `ההשתתפות ב${title} היתה מוגבלת, וההצעות לא גבוהות במיוחד — ייתכן שהקבוצה אינה רואה בתכונה זו עדיפות גבוהה כרגע.`
+    return t.discussion.limited(title)
   }
 
   // High participation but low average — wide but shallow interest
   if (participationRate >= 60 && averageBid !== null && averageBid < 200) {
-    return `רבים מהמשתתפים בחרו להגיש הצעה על ${title}, אך ההצעות נמוכות — ייתכן שהתכונה נתפסת כחשובה, אך לא כדחופה מאוד.`
+    return t.discussion.wideShallow(title)
   }
 
   // Few bidders, high average — small committed group
   if (bidderCount <= 5 && averageBid !== null && highestBid !== null && averageBid > 300) {
-    return `מספר קטן של משתתפים השקיעו מאוד ב${title} — קבוצה ממוקדת שרואה בתכונה זו ערך גבוה במיוחד עבורם.`
+    return t.discussion.focused(title)
   }
 
   // Wide spread between highest and average bid
@@ -264,17 +286,17 @@ export function generateDiscussionInsight(analytics: CurrentRoundAnalytics): str
     highestBid > 0 &&
     highestBid / Math.max(averageBid, 1) >= 2.5
   ) {
-    return `פערים ניכרים בין ההצעות על ${title} — יש בקבוצה תפיסות שונות מאוד לגבי הערך של תכונה זו.`
+    return t.discussion.spread(title)
   }
 
   // Large total committed — group strongly values this trait
   if (totalCommitted >= 3000) {
-    return `סה"כ ${totalCommitted.toLocaleString()} מטבעות הופנו ל${title} — הקבוצה מייחסת לתכונה זו ערך גבוה מאוד.`
+    return t.discussion.highTotal(totalCommitted.toLocaleString(), title)
   }
 
   // Healthy participation with moderate bids — balanced engagement
   if (participationRate >= 40) {
-    return `${participationRate}% מהמשתתפים הגישו הצעה על ${title} — מעורבות טובה, ומעניין לבחון מה מניע את הפערים בין ההצעות.`
+    return t.discussion.healthy(participationRate, title)
   }
 
   return null
@@ -326,14 +348,15 @@ export function computeRoundSummaries(
 // ─── Category breakdown ───────────────────────────────────────────────────────
 
 /**
- * Groups RoundSummary records by category (defaulting to 'אחר' when null).
- * Returns one CategoryAnalytics per group, sorted descending by totalWinningBid.
+ * Groups RoundSummary records by their stored category (OTHER_CATEGORY when
+ * null; categoryLabel names a key). Returns one CategoryAnalytics per
+ * group, sorted descending by totalWinningBid.
  */
 export function computeCategoryBreakdown(roundSummaries: RoundSummary[]): CategoryAnalytics[] {
   const groups = new Map<string, RoundSummary[]>()
 
   for (const summary of roundSummaries) {
-    const key = summary.category ?? 'אחר'
+    const key = summary.category ?? OTHER_CATEGORY
     const existing = groups.get(key)
     if (existing) {
       existing.push(summary)
@@ -404,18 +427,19 @@ export function computeBudgetTimeline(
   })
 }
 
-// ─── Session-level Hebrew insights ───────────────────────────────────────────
+// ─── Session-level insights ──────────────────────────────────────────────────
 
 /**
- * Generates an array of Hebrew insight strings suitable for post-session
- * facilitation or a summary screen. Returns an empty array when no rounds
- * have been completed yet.
+ * Generates an array of insight strings (in the given language) suitable
+ * for post-session facilitation or a summary screen. Returns an empty array
+ * when no rounds have been completed yet.
  */
 export function generateSessionInsights(
   analytics: CumulativeGameAnalytics,
   mode: GameMode = 'auction',
+  locale: Locale = DEFAULT_LOCALE,
 ): string[] {
-  if (mode === 'allocation') return generateAllocationInsights(analytics)
+  if (mode === 'allocation') return generateAllocationInsights(analytics, locale)
 
   const {
     traitRankings,
@@ -428,14 +452,13 @@ export function generateSessionInsights(
 
   if (roundSummaries.length === 0) return []
 
+  const t = liveDict[locale].insights.auction
   const insights: string[] = []
 
   // (a) Most valued trait — highest winning bid
   const topTrait = traitRankings[0]
   if (topTrait && topTrait.winningBid !== null) {
-    insights.push(
-      `התכונה המוערכת ביותר היא "${topTrait.traitTitle}" — זכייה בהצעה של ${topTrait.winningBid.toLocaleString()} מטבעות.`,
-    )
+    insights.push(t.topItem(topTrait.traitTitle, topTrait.winningBid.toLocaleString()))
   }
 
   // (b) Round with highest participation
@@ -443,9 +466,7 @@ export function generateSessionInsights(
     (best, r) => (r.participationRate > best.participationRate ? r : best),
     roundSummaries[0],
   )
-  insights.push(
-    `הסבב עם ההשתתפות הגבוהה ביותר היה "${mostParticipated.traitTitle}" — ${mostParticipated.participationRate}% מהמשתתפים הגישו הצעה.`,
-  )
+  insights.push(t.mostParticipated(mostParticipated.traitTitle, mostParticipated.participationRate))
 
   // (c) Engagement trend — only when at least 4 rounds completed
   if (completedRounds >= 4) {
@@ -459,17 +480,11 @@ export function generateSessionInsights(
     const diff = avgSecond - avgFirst
 
     if (diff > 5) {
-      insights.push(
-        `מגמת מעורבות עולה — ההשתתפות גדלה בממוצע ב-${Math.round(diff)}% בין המחצית הראשונה למחצית השנייה של המשחק.`,
-      )
+      insights.push(t.trendUp(Math.round(diff)))
     } else if (diff < -5) {
-      insights.push(
-        `מגמת מעורבות יורדת — ההשתתפות ירדה בממוצע ב-${Math.round(Math.abs(diff))}% בין המחצית הראשונה למחצית השנייה של המשחק.`,
-      )
+      insights.push(t.trendDown(Math.round(Math.abs(diff))))
     } else {
-      insights.push(
-        `המעורבות נשמרה יציבה לאורך המשחק — ממוצע השתתפות דומה בין המחצית הראשונה לשנייה.`,
-      )
+      insights.push(t.trendSteady)
     }
   }
 
@@ -477,7 +492,7 @@ export function generateSessionInsights(
   const topCategory = categoryBreakdown[0]
   if (topCategory) {
     insights.push(
-      `הקטגוריה עם ההשקעה הגבוהה ביותר היא "${topCategory.category}" — סה"כ ${topCategory.totalWinningBid.toLocaleString()} מטבעות הושקעו ב-${topCategory.roundCount} סבבים.`,
+      t.topCategory(categoryLabel(topCategory.category, locale), topCategory.totalWinningBid.toLocaleString(), topCategory.roundCount),
     )
   }
 
@@ -486,9 +501,7 @@ export function generateSessionInsights(
     totalStartingBudget > 0
       ? Math.min(100, Math.round((totalSpent / totalStartingBudget) * 100))
       : 0
-  insights.push(
-    `בסך הכל הוצאה הקבוצה ${budgetPercent}% מהתקציב המשותף — ${totalSpent.toLocaleString()} מתוך ${totalStartingBudget.toLocaleString()} מטבעות.`,
-  )
+  insights.push(t.budget(budgetPercent, totalSpent.toLocaleString(), totalStartingBudget.toLocaleString()))
 
   return insights
 }
@@ -501,10 +514,11 @@ export function generateSessionInsights(
  * trend, and "value" is what the whole group put on a trait rather than
  * the winning bid alone.
  */
-function generateAllocationInsights(analytics: CumulativeGameAnalytics): string[] {
+function generateAllocationInsights(analytics: CumulativeGameAnalytics, locale: Locale): string[] {
   const { roundSummaries, totalStartingBudget, totalSpent } = analytics
   if (roundSummaries.length === 0) return []
 
+  const t = liveDict[locale].insights.allocation
   const insights: string[] = []
   const grandTotal = roundSummaries.reduce((s, r) => s + r.totalBid, 0)
   const byTotal = [...roundSummaries].sort((a, b) => b.totalBid - a.totalBid)
@@ -513,9 +527,7 @@ function generateAllocationInsights(analytics: CumulativeGameAnalytics): string[
 
   if (top && top.totalBid > 0) {
     const share = grandTotal > 0 ? Math.round((top.totalBid / grandTotal) * 100) : 0
-    insights.push(
-      `הכישור שקיבל את ההשקעה הגבוהה ביותר הוא "${top.traitTitle}" — ${top.totalBid.toLocaleString()} מטבעות, ${share}% מכלל המטבעות שהוקצו.`,
-    )
+    insights.push(t.topItem(top.traitTitle, top.totalBid.toLocaleString(), share))
   }
 
   const broadest = roundSummaries.reduce(
@@ -523,39 +535,33 @@ function generateAllocationInsights(analytics: CumulativeGameAnalytics): string[
     roundSummaries[0],
   )
   if (broadest.participationRate > 0) {
-    insights.push(
-      `"${broadest.traitTitle}" קיבל את התמיכה הרחבה ביותר — ${broadest.participationRate}% מהמשתתפים השקיעו בו.`,
-    )
+    insights.push(t.broadest(broadest.traitTitle, broadest.participationRate))
   }
 
   const shared = roundSummaries.filter(r => r.winnerCount > 1)
   if (shared.length > 0) {
     insights.push(
       shared.length === 1
-        ? `"${shared[0].traitTitle}" הסתיים בשוויון — ${shared[0].winnerCount} משתתפים הקצו את אותו סכום גבוה וזכו בו יחד.`
-        : `${shared.length} כישורים הסתיימו בשוויון וזכייה משותפת — סימן לכך שיש בקבוצה כמה אנשים עם אותו סדר עדיפויות.`,
+        ? t.oneTie(shared[0].traitTitle, shared[0].winnerCount)
+        : t.manyTies(shared.length),
     )
   }
 
   if (bottom && top && bottom.roundId !== top.roundId) {
-    insights.push(
-      `"${bottom.traitTitle}" קיבל את ההשקעה הנמוכה ביותר (${bottom.totalBid.toLocaleString()} מטבעות) — שווה לשאול מה הוביל את הקבוצה לוותר עליו.`,
-    )
+    insights.push(t.lowest(bottom.traitTitle, bottom.totalBid.toLocaleString()))
   }
 
   const categories = [...analytics.categoryBreakdown].sort((a, b) => b.totalAllocated - a.totalAllocated)
   const topCategory = categories[0]
   if (topCategory && topCategory.totalAllocated > 0) {
     insights.push(
-      `הקטגוריה שקיבלה את ההשקעה הגבוהה ביותר היא "${topCategory.category}" — ${topCategory.totalAllocated.toLocaleString()} מטבעות על פני ${topCategory.roundCount} כישורים.`,
+      t.topCategory(categoryLabel(topCategory.category, locale), topCategory.totalAllocated.toLocaleString(), topCategory.roundCount),
     )
   }
 
   const budgetPercent =
     totalStartingBudget > 0 ? Math.min(100, Math.round((totalSpent / totalStartingBudget) * 100)) : 0
-  insights.push(
-    `בסך הכל הקצתה הקבוצה ${budgetPercent}% מהתקציב המשותף — ${totalSpent.toLocaleString()} מתוך ${totalStartingBudget.toLocaleString()} מטבעות.`,
-  )
+  insights.push(t.budget(budgetPercent, totalSpent.toLocaleString(), totalStartingBudget.toLocaleString()))
 
   return insights
 }

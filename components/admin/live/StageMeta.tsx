@@ -4,7 +4,7 @@ import type { Room } from '@/lib/types'
 interface Props {
   room: Room
   live?: boolean
-  /** Text at the start of the right-hand group, e.g. "38 משתתפים". */
+  /** Text at the start of the end-side group, e.g. "38 participants". */
   note?: React.ReactNode
   /** Extra controls at the end (projected, keep them quiet). */
   end?: React.ReactNode

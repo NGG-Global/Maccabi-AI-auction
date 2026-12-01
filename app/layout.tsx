@@ -22,8 +22,9 @@ const heebo = Heebo({
 })
 
 export const metadata: Metadata = {
-  title: 'המכירה הפומבית — NGG',
-  description: 'מכירה פומבית חיה לסדנאות של NGG',
+  // One title for both languages: the root layout is shared by Hebrew and English rooms.
+  title: 'המכירה הפומבית · The Auction — NGG',
+  description: 'מכירה פומבית חיה לסדנאות של NGG · A live auction game for NGG workshops',
 }
 
 export const viewport: Viewport = {
