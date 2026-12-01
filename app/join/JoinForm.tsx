@@ -50,7 +50,7 @@ export default function JoinForm({ roomId, roomSlug }: Props) {
         <button
           type="button"
           onClick={() => router.push(`/play?room=${encodeURIComponent(roomSlug)}`)}
-          className={btnClass('secondary', 'md', 'h-14 w-full text-[17px]')}
+          className={btnClass('secondary', 'md', 'h-auto min-h-14 w-full !whitespace-normal py-2 text-[17px] leading-snug [text-wrap:balance]')}
         >
           {t.alreadyJoined}
         </button>

@@ -1,6 +1,6 @@
 'use client'
 
-import { useMemo, useRef, useState } from 'react'
+import { useRef, useState, useSyncExternalStore } from 'react'
 import { useRouter } from 'next/navigation'
 import { TRAIT_CATEGORIES, type GameMode, type Room, type Trait, type TraitCategory } from '@/lib/types'
 import { isValidSlug, slugify, suggestSlug } from '@/lib/rooms/slug'
@@ -103,6 +103,11 @@ function PhonePreview({ gameMode, coins }: { gameMode: GameMode; coins: number }
   )
 }
 
+/** The page origin never changes while the form is open. */
+function subscribeNothing(): () => void {
+  return () => {}
+}
+
 export default function RoomForm({ room, traits, locked, isLive, participantCount, roundCount }: Props) {
   const router = useRouter()
   const staffLocale = useLocale()
@@ -148,10 +153,11 @@ export default function RoomForm({ room, traits, locked, isLive, participantCoun
   const gameLocked = locked || readOnly
   const coins = Number(startingCoins.replace(/[^\d]/g, '')) || 0
   const filledCount = traitDrafts.filter(t => t.title.trim().length >= 2).length
-  const joinUrl = useMemo(
-    () => (typeof window !== 'undefined' ? `${window.location.origin}/join?room=${slug}` : `/join?room=${slug}`),
-    [slug],
-  )
+  // The origin is known only in the browser. useSyncExternalStore renders the
+  // server's value ('') during hydration and the real origin right after, so
+  // the server HTML and the first client render match (no hydration error).
+  const origin = useSyncExternalStore(subscribeNothing, () => window.location.origin, () => '')
+  const joinUrl = `${origin}/join?room=${slug}`
   const timerValue = roundSeconds.trim() === '' ? 0 : Number(roundSeconds)
   const step = stepTouched && stepInput.trim() !== '' ? Number(stepInput.replace(/[^\d]/g, '')) || 0 : defaultBidStep(gameMode, coins)
   const stepOptions = STEP_OPTIONS.includes(step) ? STEP_OPTIONS : [...STEP_OPTIONS, step].sort((a, b) => a - b)

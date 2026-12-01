@@ -87,7 +87,11 @@ interface ValuesProps {
   replayKey?: number
 }
 
-const BAR_H: Record<number, number> = { 1: 196, 2: 140, 3: 96 }
+// The podium row is 372px. Its text (a statement of up to two lines at
+// 40px, the total and the investors) takes up to ~191px plus a 14px gap,
+// so the tallest bar stays under 167px: a two-line statement (common in
+// English) never runs into the slide title.
+const BAR_H: Record<number, number> = { 1: 160, 2: 114, 3: 78 }
 /** Height left for the table rows on the values slide (canvas px). */
 const TABLE_ROWS_PX = 376
 const BAR_CLASS: Record<number, string> = { 1: 'bg-sun', 2: 'bg-sky', 3: 'bg-lilac' }
@@ -142,7 +146,7 @@ function ValuesReveal({ ranked }: { ranked: AllocationTraitResult[] }) {
                 className={`flex flex-col items-center gap-0.5 text-center transition-[opacity,transform] duration-500 ease-[var(--ease-out-expo)] ${shown ? 'opacity-100' : 'translate-y-4 opacity-0'}`}
                 aria-hidden={!shown}
               >
-                <span className="text-[40px] font-semibold leading-[1.1] text-ink">{item.traitTitle}</span>
+                <span className="line-clamp-2 text-[40px] font-semibold leading-[1.1] text-ink">{item.traitTitle}</span>
                 <span className={`text-[52px] font-bold leading-[1.1] ${r === 1 ? 'text-[#c24a2c]' : 'text-ink'}`}>
                   <CountUp to={item.totalAllocated} ms={900} run={shown} />
                 </span>
@@ -151,7 +155,7 @@ function ValuesReveal({ ranked }: { ranked: AllocationTraitResult[] }) {
                 </span>
               </div>
               <div
-                className={`flex self-stretch justify-center overflow-hidden rounded-t-[24px] border-[5px] border-b-0 border-ink pt-4 text-[84px] font-bold leading-none text-ink transition-[height] duration-[900ms] ease-[var(--ease-out-expo)] ${BAR_CLASS[r]}`}
+                className={`flex self-stretch justify-center overflow-hidden rounded-t-[24px] border-[5px] border-b-0 border-ink pt-2 text-[64px] font-bold leading-none text-ink transition-[height] duration-[900ms] ease-[var(--ease-out-expo)] ${BAR_CLASS[r]}`}
                 style={{ height: grown ? BAR_H[r] : 0 }}
               >
                 <span className="num">{r}</span>

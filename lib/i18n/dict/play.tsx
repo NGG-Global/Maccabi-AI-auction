@@ -164,7 +164,7 @@ const en: PlayDict = {
       archived: 'This session has been archived and is no longer active.',
     },
     registerFailed: 'Could not join',
-    alreadyJoined: 'You already joined from this phone. Back to the sale',
+    alreadyJoined: 'Already joined on this phone? Back to the sale',
     nameLabel: 'Your name',
     namePlaceholder: 'As it will appear on the screen',
     joining: 'Joining…',
