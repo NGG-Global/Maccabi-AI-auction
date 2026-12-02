@@ -7,7 +7,11 @@
  * Pure helpers only, usable from both server and browser code.
  */
 
-export const LOGO_BUCKET = 'auction-logos'
+import type { Locale } from '@/lib/i18n/locale'
+import { apiDict } from '@/lib/i18n/dict/api'
+
+// The bucket and public URL live in ./logo-url (no message text), so phones can import them alone.
+export { LOGO_BUCKET, logoPublicUrl } from './logo-url'
 export const MAX_LOGO_BYTES = 2 * 1024 * 1024
 
 export type LogoImageType = 'png' | 'jpg' | 'webp'
@@ -49,11 +53,13 @@ export interface LogoCheck {
   error: string | null
 }
 
-export function checkLogoFile(bytes: Uint8Array): LogoCheck {
-  if (bytes.length === 0) return { ok: false, type: null, error: 'הקובץ ריק' }
-  if (bytes.length > MAX_LOGO_BYTES) return { ok: false, type: null, error: 'הלוגו גדול מ-2MB' }
+/** Size and type check; the error is in `locale` (Hebrew by default). */
+export function checkLogoFile(bytes: Uint8Array, locale: Locale = 'he'): LogoCheck {
+  const t = apiDict[locale].logo
+  if (bytes.length === 0) return { ok: false, type: null, error: t.empty }
+  if (bytes.length > MAX_LOGO_BYTES) return { ok: false, type: null, error: t.tooLarge }
   const type = detectLogoImageType(bytes)
-  if (!type) return { ok: false, type: null, error: 'מותרים רק קובצי PNG, JPG או WEBP' }
+  if (!type) return { ok: false, type: null, error: t.badType }
   return { ok: true, type, error: null }
 }
 
@@ -62,9 +68,3 @@ export function logoObjectPath(roomId: string, type: LogoImageType, now: number 
   return `rooms/${roomId}/logo-${now}.${type}`
 }
 
-/** Public URL of a stored logo, or null when the room has none. */
-export function logoPublicUrl(logoPath: string | null | undefined, supabaseUrl: string | undefined = process.env.NEXT_PUBLIC_SUPABASE_URL): string | null {
-  if (!logoPath || !supabaseUrl) return null
-  const base = supabaseUrl.replace(/\/+$/, '')
-  return `${base}/storage/v1/object/public/${LOGO_BUCKET}/${logoPath.split('/').map(encodeURIComponent).join('/')}`
-}

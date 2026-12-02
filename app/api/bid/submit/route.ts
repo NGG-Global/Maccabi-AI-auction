@@ -1,28 +1,33 @@
 import { NextRequest } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
-import { badRequest, rpcErrorResponse } from '@/lib/api/respond'
+import { badRequest, errorMap, rpcErrorResponse } from '@/lib/api/respond'
+import { requestLocale } from '@/lib/i18n/server'
+import { apiDict } from '@/lib/i18n/dict/api'
 
-// Error codes raised by the submit_bid stored procedure → HTTP response.
-const BID_ERRORS = {
-  invalid_session:      { status: 401, error: 'פגישה לא תקינה. סרקו את קוד ה-QR מחדש.' },
-  room_mismatch:        { status: 403, error: 'ההצעה אינה שייכת לחדר זה' },
-  room_not_live:        { status: 409, error: 'החדר אינו פעיל כרגע' },
-  round_not_found:      { status: 404, error: 'הסבב לא נמצא' },
-  wrong_mode:           { status: 400, error: 'המשחק במצב חלוקת תקציב' },
-  round_not_open:       { status: 400, error: 'הסבב אינו פתוח' },
-  invalid_amount:       { status: 400, error: 'סכום ההצעה חייב להיות מספר שלם חיובי' },
-  insufficient_balance: { status: 400, error: 'אין מספיק מטבעות ביתרה' },
-  bid_not_higher:       { status: 400, error: 'הצעה חדשה חייבת להיות גבוהה מהקודמת' },
+// Error codes raised by the submit_bid stored procedure → HTTP status (text: apiDict.bid).
+const BID_STATUS = {
+  invalid_session:      401,
+  room_mismatch:        403,
+  room_not_live:        409,
+  round_not_found:      404,
+  wrong_mode:           400,
+  round_not_open:       400,
+  invalid_amount:       400,
+  insufficient_balance: 400,
+  bid_not_higher:       400,
 }
 
 export async function POST(req: NextRequest) {
+  // The phone sends its room's language (x-ui-locale): these errors are shown to participants.
+  const locale = requestLocale(req)
+  const t = apiDict[locale]
   const body = await req.json().catch(() => null)
   if (!body?.sessionToken || !body?.roomId || !body?.roundId || body?.amount == null) {
-    return badRequest('חסרים שדות חובה')
+    return badRequest(t.missingFields)
   }
 
   const amount = Number(body.amount)
-  if (!Number.isInteger(amount) || amount <= 0) return badRequest(BID_ERRORS.invalid_amount.error)
+  if (!Number.isInteger(amount) || amount <= 0) return badRequest(t.bid.invalid_amount)
 
   const supabase = createServiceRoleClient()
   // One atomic DB call: resolves the session, checks it belongs to the
@@ -34,7 +39,7 @@ export async function POST(req: NextRequest) {
     p_round_id: body.roundId,
     p_amount: amount,
   })
-  if (error) return rpcErrorResponse(error, BID_ERRORS, 'שגיאה בשמירת ההצעה', 'submit_bid')
+  if (error) return rpcErrorResponse(error, errorMap(BID_STATUS, t.bid), t.fallback.submitBid, 'submit_bid', locale)
 
   return Response.json({ success: true, amount })
 }

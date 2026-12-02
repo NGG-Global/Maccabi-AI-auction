@@ -6,22 +6,27 @@ import { DB_SCHEMA } from '@/lib/supabase/schema'
 import type { AuctionRound, Participant, Bid, PublicRoom } from '@/lib/types'
 import { ROUND_SELECT } from '@/lib/supabase/embeds'
 import { useRoundTimer } from '@/lib/hooks/useRoundTimer'
-import { PlaySkeleton, PlayError, PhoneShell, RulesList } from './PlayShell'
-import WalletBar from '@/components/evening/WalletBar'
-import LotTicket from '@/components/evening/LotTicket'
-import NumberRoller from '@/components/evening/NumberRoller'
-import Stepper from '@/components/evening/Stepper'
-import SoldStamp from '@/components/evening/SoldStamp'
-import CountdownLine from '@/components/evening/CountdownLine'
-import { CTA, ErrorText } from '@/components/evening/ui'
-import { UNIT_LABEL, defaultBidStep, fmt, lotNo } from '@/components/evening/units'
+import { throttle, watchForMissedChanges } from '@/lib/realtime/sync'
+import { PlaySkeleton, PlayError, PhoneShell } from './PlayShell'
+import WalletBar from '@/components/game/WalletBar'
+import LotTicket from '@/components/game/LotTicket'
+import NumberRoller from '@/components/game/NumberRoller'
+import Stepper from '@/components/game/Stepper'
+import SoldStamp from '@/components/game/SoldStamp'
+import CountdownLine from '@/components/game/CountdownLine'
+import { CTA, ErrorText } from '@/components/game/ui'
+import { defaultBidStep, fmt, lotNo } from '@/components/game/units'
+import { useLocale } from '@/lib/i18n/client'
+import { localeHeaders } from '@/lib/i18n/locale'
+import { commonDict } from '@/lib/i18n/dict/common'
+import { playDict, type PlayErrorKey } from '@/lib/i18n/dict/play'
 
 interface GameState {
   participant: Participant | null
   currentRound: AuctionRound | null
   myBid: Bid | null
   loading: boolean
-  error: string | null
+  error: PlayErrorKey | null
 }
 
 interface RoundStats {
@@ -43,6 +48,11 @@ interface Props {
 }
 
 export default function AuctionPlay({ room, participantId, sessionToken }: Props) {
+  const locale = useLocale()
+  const t = playDict[locale]
+  const a = t.auction
+  const common = commonDict[locale]
+  const unit = common.unit
   const [state, setState] = useState<GameState>({ participant: null, currentRound: null, myBid: null, loading: true, error: null })
   const [roundStats, setRoundStats] = useState<RoundStats>(EMPTY_STATS)
   const [bidInput, setBidInput] = useState('')
@@ -96,7 +106,7 @@ export default function AuctionPlay({ room, participantId, sessionToken }: Props
     }
   }, [supabase])
 
-  // The leader's name for "ההצעה הגבוהה": one small read per new leader,
+  // The leader's name for "has the highest bid": one small read per new leader,
   // so a stream of bids by the same person costs nothing.
   const leaderId = roundStats.leaderId
   const leaderKnown = !leaderId || leaderId === participantId || leaderId in leaderNames
@@ -134,7 +144,7 @@ export default function AuctionPlay({ room, participantId, sessionToken }: Props
         .limit(1),
     ])
     if (!participant) {
-      setState(prev => ({ ...prev, loading: false, error: 'המשתתף לא נמצא (ייתכן שהסשן אופס). סרקו את קוד ה־QR והירשמו מחדש.' }))
+      setState(prev => ({ ...prev, loading: false, error: 'participantGone' }))
       return
     }
 
@@ -169,38 +179,29 @@ export default function AuctionPlay({ room, participantId, sessionToken }: Props
     // Deferred a tick so the first load never sets state inside the effect itself.
     const first = setTimeout(() => fetchState(participantId), 0)
 
-    // Each kind of change refreshes only what it affects. With ~100 phones,
-    // a bid elsewhere in the room used to cost every phone a full reload
-    // (3 queries + the participant list); now it is one small RPC, at most
-    // twice a second, and a steady stream of bids cannot postpone it.
-    let statsTimer: ReturnType<typeof setTimeout> | null = null
-    const scheduleStats = () => {
-      if (statsTimer) return
-      statsTimer = setTimeout(() => {
-        statsTimer = null
-        const round = currentRoundRef.current
-        if (round?.status === 'open') fetchRoundStats(round.id, room.id, participantId)
-      }, 500)
-    }
-    let stateTimer: ReturnType<typeof setTimeout> | null = null
-    const scheduleState = () => {
-      if (stateTimer) return
-      stateTimer = setTimeout(() => {
-        stateTimer = null
-        fetchState(participantId)
-      }, 300)
-    }
+    // Each kind of change refreshes only what it affects. A bid elsewhere
+    // in the room costs this phone one small RPC, at most once per burst,
+    // and a steady stream of bids cannot postpone it. The random spread
+    // keeps ~100 phones from calling it in the same instant.
+    const stats = throttle(() => {
+      const round = currentRoundRef.current
+      if (round?.status === 'open') fetchRoundStats(round.id, room.id, participantId)
+    }, 300, 400)
+    const state = throttle(() => fetchState(participantId), 200, 500)
+    // A locked screen or a dropped connection misses changes: read again.
+    const missed = watchForMissedChanges(state.run)
 
     // Only this room's rounds and bids reach this phone.
     const channel = supabase.channel(`play-${room.id}-${participantId}`)
-      .on('postgres_changes', { event: '*', schema: DB_SCHEMA, table: 'auction_rounds', filter: `room_id=eq.${room.id}` }, scheduleState)
-      .on('postgres_changes', { event: '*', schema: DB_SCHEMA, table: 'bids', filter: `room_id=eq.${room.id}` }, scheduleStats)
+      .on('postgres_changes', { event: '*', schema: DB_SCHEMA, table: 'auction_rounds', filter: `room_id=eq.${room.id}` }, state.run)
+      .on('postgres_changes', { event: '*', schema: DB_SCHEMA, table: 'bids', filter: `room_id=eq.${room.id}` }, stats.run)
       .on('postgres_changes', { event: '*', schema: DB_SCHEMA, table: 'participants', filter: `id=eq.${participantId}` }, () => fetchParticipant(participantId))
-      .subscribe()
+      .subscribe(missed.onStatus)
     return () => {
       clearTimeout(first)
-      if (statsTimer) clearTimeout(statsTimer)
-      if (stateTimer) clearTimeout(stateTimer)
+      stats.cancel()
+      state.cancel()
+      missed.stop()
       supabase.removeChannel(channel)
     }
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
@@ -225,11 +226,11 @@ export default function AuctionPlay({ room, participantId, sessionToken }: Props
     setBidSuccess(false)
     try {
       const res = await fetch('/api/bid/submit', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        method: 'POST', headers: { 'Content-Type': 'application/json', ...localeHeaders(locale) },
         body: JSON.stringify({ sessionToken, roomId: room.id, roundId: currentRound?.id, amount }),
       })
       const data = await res.json()
-      if (!res.ok) { setBidError(data.error ?? 'שגיאה') }
+      if (!res.ok) { setBidError(data.error ?? common.genericError) }
       else {
         setState(prev => ({
           ...prev,
@@ -251,12 +252,12 @@ export default function AuctionPlay({ room, participantId, sessionToken }: Props
         if (navigator.vibrate) navigator.vibrate(20)
         if (currentRound) fetchRoundStats(currentRound.id, room.id, participantId)
       }
-    } catch { setBidError('שגיאת רשת. נסו שוב.') }
+    } catch { setBidError(common.networkError) }
     finally { setBidSubmitting(false) }
   }
 
   if (loading) return <PlaySkeleton />
-  if (error || !participant) return <PlayError message={error ?? 'שגיאה לא צפויה'} />
+  if (error || !participant) return <PlayError message={t.errors[error ?? 'unexpected']} />
 
   const isOpen = currentRound?.status === 'open'
   const isClosed = currentRound?.status === 'closed'
@@ -268,16 +269,16 @@ export default function AuctionPlay({ room, participantId, sessionToken }: Props
   const notEnough = highest + 1 > balance
   const canBid = isOpen && !roundStats.isLeading && !bidSubmitting && !notEnough && amount >= minAmount && amount <= balance
   const ctaLabel =
-    bidSubmitting ? 'שולחים…'
-    : roundStats.isLeading ? 'אתם מובילים'
-    : notEnough ? `אין מספיק ${UNIT_LABEL}`
-    : `שליחת הצעה · ${fmt(isNaN(amount) ? 0 : amount)} ${UNIT_LABEL}`
+    bidSubmitting ? t.sending
+    : roundStats.isLeading ? a.leading
+    : notEnough ? a.notEnough(unit)
+    : a.placeBid(fmt(isNaN(amount) ? 0 : amount), unit)
 
   const status =
-    roundStats.isLeading ? { text: 'אתם מובילים', lead: true }
-    : roundStats.isTiedBehind ? { text: 'שוויון: זוכה מי שהציע את הסכום ראשון', lead: false }
-    : myBid ? { text: 'עקפו אותך', lead: false }
-    : { text: 'טרם הצעתם', lead: false }
+    roundStats.isLeading ? { text: a.leading, lead: true }
+    : roundStats.isTiedBehind ? { text: t.tieRule, lead: false }
+    : myBid ? { text: a.outbid, lead: false }
+    : { text: a.notBidYet, lead: false }
 
   const footer = isOpen ? (
     <form onSubmit={handleBidSubmit} className="flex flex-col gap-3">
@@ -285,96 +286,86 @@ export default function AuctionPlay({ room, participantId, sessionToken }: Props
         value={isNaN(amount) ? 0 : amount}
         inputValue={fmt(bidInput === '' ? suggested : amount)}
         onInput={raw => { setBidInput(raw); setBidSuccess(false) }}
-        inputLabel="סכום ההצעה"
+        inputLabel={a.amountLabel}
         onDown={() => setBidInput(String(Math.max(minAmount, amount - step)))}
         onUp={() => setBidInput(String(Math.min(balance, amount + step)))}
         downDisabled={roundStats.isLeading || amount - step < minAmount}
         upDisabled={roundStats.isLeading || amount + step > balance}
-        downLabel={`הורדה ב־${fmt(step)} ${UNIT_LABEL}`}
-        upLabel={`העלאה ב־${fmt(step)} ${UNIT_LABEL}`}
-        caption="ההצעה שלך"
+        downLabel={a.lowerBy(fmt(step), unit)}
+        upLabel={a.raiseBy(fmt(step), unit)}
+        caption={a.yourBid}
       />
       {bidError && <ErrorText>{bidError}</ErrorText>}
       <button type="submit" disabled={!canBid} className={CTA}>{ctaLabel}</button>
-      <p className="m-0 min-h-[22px] text-center text-[15px] text-ivory-mute">
-        {bidSuccess ? <span className="text-ember">ההצעה נשלחה</span> : 'המטבעות יורדים מהיתרה רק אם תזכו בפריט.'}
-      </p>
+      {bidSuccess && <p className="m-0 text-center text-[15px] font-semibold text-tomato-text">{a.bidSent}</p>}
     </form>
   ) : undefined
 
   return (
     <PhoneShell footer={footer}>
-      <WalletBar remaining={balance} total={room.starting_coins} unitLabel={UNIT_LABEL} label="נשארו לך" name={participant.display_name} />
+      <WalletBar remaining={balance} total={room.starting_coins} unitLabel={unit} label={a.walletLabel} name={participant.display_name} />
 
       {/* Waiting */}
       {!currentRound && (
-        <div className="ev-fade flex flex-1 flex-col justify-center gap-6 py-6">
+        <div className="gm-fade flex flex-1 flex-col justify-center gap-6 py-6">
           <div className="text-center">
-            <p className="m-0 font-display text-[36px] font-black leading-tight text-ivory">ממתינים להתחלה</p>
-            <p className="mt-2 mb-0 text-[17px] text-ivory-dim">הפריט הבא ייפתח בקרוב</p>
-          </div>
-          <div className="rounded-[22px] border border-velvet-3 bg-velvet-2 px-5 py-5">
-            <RulesList rules={[
-              'בכל סבב מוצג פריט אחד.',
-              'שולחים הצעה ומעלים אותה כל עוד הסבב פתוח.',
-              'רק הזוכה משלם את הצעתו.',
-              'בשוויון זוכה מי שהציע את הסכום ראשון.',
-            ]} />
+            <p className="m-0 text-[34px] font-bold leading-tight text-ink">{a.waitingTitle}</p>
+            <p className="mt-2 mb-0 text-[17px] text-ink-2">{a.nextSoon}</p>
           </div>
         </div>
       )}
 
       {/* Round closed result */}
       {isClosed && currentRound && (
-        <div key={`closed-${currentRound.id}`} className="ev-rise flex flex-1 flex-col gap-4">
+        <div key={`closed-${currentRound.id}`} className="gm-rise flex flex-1 flex-col gap-4">
           <LotTicket index1={lotIndex} category={currentRound.trait?.category} title={currentRound.trait?.title ?? ''} />
           <div className="my-auto flex flex-col items-center gap-3 px-2 py-6 text-center">
             {winnerName ? (
               <>
-                <SoldStamp size="phone" text={iWon ? 'נמכר לך' : 'נמכר'} animate />
-                <h4 className="mt-4 mb-0 font-display text-[36px] font-black leading-[1.1] text-ivory">
-                  {iWon ? `זכית בפריט ${lotNo(lotIndex)}` : `ל${winnerName}`}
+                <SoldStamp size="phone" text={iWon ? a.soldToYou : a.sold} animate />
+                <h4 className="mt-5 mb-0 text-[34px] font-bold leading-[1.1] text-ink">
+                  {iWon ? a.youWonItem(lotNo(lotIndex)) : a.soldTo(winnerName)}
                 </h4>
-                <p className="m-0 text-[19px] leading-[1.45] text-ivory-dim">
+                <p className="m-0 text-[19px] leading-[1.45] text-ink-2">
                   {iWon
-                    ? <><span className="num">{fmt(closingPrice ?? 0)}</span> {UNIT_LABEL} ירדו מהיתרה שלך.</>
-                    : <>במחיר <span className="num">{fmt(closingPrice ?? 0)}</span> {UNIT_LABEL}. לא הוצאת כלום בסבב הזה.</>}
+                    ? a.deducted(<span className="num">{fmt(closingPrice ?? 0)}</span>, unit)
+                    : a.soldFor(<span className="num">{fmt(closingPrice ?? 0)}</span>, unit)}
                 </p>
                 {!iWon && myBid && myBid.amount === closingPrice && (
-                  <p className="m-0 text-[15px] text-ember">שוויון: זוכה מי שהציע את הסכום ראשון</p>
+                  <p className="m-0 text-[15px] font-semibold text-tomato-text">{t.tieRule}</p>
                 )}
               </>
             ) : (
               <>
-                <SoldStamp size="phone" text="לא נמכרה" animate />
-                <p className="mt-4 mb-0 text-[19px] leading-[1.45] text-ivory-dim">לא נשלחו הצעות על הפריט הזה.</p>
+                <SoldStamp size="phone" text={a.unsold} animate muted />
+                <p className="mt-5 mb-0 text-[19px] leading-[1.45] text-ink-2">{a.noBidsOnItem}</p>
               </>
             )}
-            <p className="mt-4 mb-0 text-[15px] text-ivory-mute">הפריט הבא ייפתח בקרוב</p>
+            <p className="mt-4 mb-0 text-[15px] text-ink-3">{a.nextSoon}</p>
           </div>
-          <ProfileLink slug={room.slug} />
+          <ProfileLink slug={room.slug} label={t.profileLink} />
         </div>
       )}
 
       {/* Open round */}
       {isOpen && currentRound && (
-        <div key={`open-${currentRound.id}`} className="ev-rise flex flex-col gap-4">
+        <div key={`open-${currentRound.id}`} className="gm-rise flex flex-col gap-4">
           <LotTicket index1={lotIndex} category={currentRound.trait?.category} title={currentRound.trait?.title ?? ''} description={currentRound.trait?.description} />
 
-          <div className="flex items-end justify-between gap-3 px-1">
-            <span className="font-display text-[60px] font-black leading-[.9] text-vermilion">
+          <div className="flex items-center gap-[14px] px-1">
+            <span className="flex h-24 w-24 shrink-0 items-center justify-center rounded-full border-[3px] border-ink bg-sun text-[34px] font-bold text-ink shadow-piece">
               <NumberRoller value={highest} />
             </span>
-            <span className="text-start text-[17px] leading-[1.35] text-ivory-dim">
-              <b className="block text-[20px] font-bold text-ivory">
-                {highest === 0 ? 'עדיין אין הצעות' : roundStats.isLeading ? 'ההצעה שלך' : leaderName ?? '…'}
+            <span className="text-start text-[17px] leading-[1.35] text-ink-3">
+              <b className="block text-[21px] font-semibold text-ink">
+                {highest === 0 ? a.noBidsYet : roundStats.isLeading ? a.yourBid : leaderName ?? '…'}
               </b>
-              {highest === 0 ? 'פתחו את המכירה' : roundStats.isLeading ? 'היא הגבוהה כרגע' : 'ההצעה הגבוהה'}
+              {highest === 0 ? a.beFirst : roundStats.isLeading ? a.isHighest : a.highestBid}
             </span>
           </div>
 
-          <span className={`self-start rounded-full px-[14px] py-[6px] text-[17px] font-bold ${
-            status.lead ? 'bg-[rgba(255,90,54,.18)] text-[#ffd2c4]' : 'bg-[rgba(255,179,138,.14)] text-ember'
+          <span className={`self-start rounded-full border-2 border-ink px-[14px] py-[6px] text-[17px] font-semibold ${
+            status.lead ? 'bg-leaf text-ink' : 'bg-sun-tint text-sun-text'
           }`}>
             {status.text}
           </span>
@@ -383,24 +374,24 @@ export default function AuctionPlay({ room, participantId, sessionToken }: Props
             <CountdownLine timer={timer} roundSeconds={room.default_round_seconds} size="phone" />
           )}
 
-          <p className="m-0 text-[15px] text-ivory-mute">
+          <p className="m-0 text-[15px] text-ink-3">
             {roundStats.bidderCount > 0
-              ? <><span className="num text-ivory-dim">{roundStats.bidderCount}</span> שלחו הצעה בסבב הזה</>
-              : 'אף אחד עדיין לא שלח הצעה בסבב הזה'}
+              ? a.bidders(<span className="num text-ink-2">{roundStats.bidderCount}</span>, roundStats.bidderCount)
+              : a.noBidders}
           </p>
 
-          <ProfileLink slug={room.slug} />
+          <ProfileLink slug={room.slug} label={t.profileLink} />
         </div>
       )}
     </PhoneShell>
   )
 }
 
-function ProfileLink({ slug }: { slug: string }) {
+function ProfileLink({ slug, label }: { slug: string; label: string }) {
   return (
     <p className="m-0 mt-auto pt-2 text-center text-[14px]">
-      <a href={`/profile?room=${encodeURIComponent(slug)}`} className="text-ivory-mute underline decoration-velvet-4 underline-offset-4 transition-colors hover:text-ivory">
-        הפרופיל האישי שלכם
+      <a href={`/profile?room=${encodeURIComponent(slug)}`} className="text-ink-3 underline decoration-ink/30 underline-offset-4 transition-colors hover:text-ink">
+        {label}
       </a>
     </p>
   )

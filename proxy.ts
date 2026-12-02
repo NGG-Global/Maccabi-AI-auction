@@ -1,5 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server'
 import { STAFF_COOKIE_NAME, verifyStaffSession } from '@/lib/auth/staff-core'
+import { LOCALE_HEADER, STAFF_LOCALE_COOKIE, resolveLocale } from '@/lib/i18n/locale'
+import { apiDict } from '@/lib/i18n/dict/api'
 
 /**
  * Gate for the staff area. Every /admin page and /api/admin handler needs a
@@ -22,7 +24,9 @@ export async function proxy(request: NextRequest) {
   if (session) return NextResponse.next()
 
   if (pathname.startsWith('/api/')) {
-    return NextResponse.json({ error: 'נדרשת כניסת צוות' }, { status: 401 })
+    // The same language rule as lib/i18n/server.ts requestLocale: the page's header, else the staff cookie.
+    const locale = resolveLocale(request.headers.get(LOCALE_HEADER) ?? request.cookies.get(STAFF_LOCALE_COOKIE)?.value)
+    return NextResponse.json({ error: apiDict[locale].unauthorized }, { status: 401 })
   }
 
   const loginUrl = new URL('/admin/login', request.url)

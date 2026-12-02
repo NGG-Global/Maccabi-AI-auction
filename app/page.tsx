@@ -1,19 +1,29 @@
 import Link from 'next/link'
-import CoinIcon from '@/components/evening/CoinIcon'
+import CoinIcon from '@/components/game/CoinIcon'
+import { LOCALES, dirOf } from '@/lib/i18n/locale'
+import { staffDict } from '@/lib/i18n/dict/staff'
 
 // Participants arrive through the QR code (/join?room=<slug>); staff through /admin.
+// No room and maybe no cookie here, so the page speaks both languages.
 export default function Home() {
   return (
-    <main className="stage-atmos relative flex min-h-screen items-center justify-center px-4">
-      <div className="ev-rise flex w-full max-w-sm flex-col items-center gap-5 rounded-[22px] border border-velvet-3 bg-velvet-2 p-8 text-center">
+    <main className="bg-dots relative flex min-h-screen items-center justify-center px-4">
+      <div className="gm-rise flex w-full max-w-sm flex-col items-center gap-5 rounded-[24px] border-[3px] border-ink bg-card p-8 text-center shadow-piece-md">
         <CoinIcon size={48} />
-        <h1 className="m-0 font-display text-[40px] font-black leading-none text-ivory">ערב מכירה</h1>
-        <p className="m-0 text-[17px] leading-relaxed text-ivory-dim">
-          משתתפים: סורקים את קוד ה־QR שמוצג על המסך כדי להיכנס למכירה.
-        </p>
-        <Link href="/admin" className="text-[15px] font-semibold text-ivory-dim underline decoration-velvet-4 underline-offset-4 hover:text-ivory">
-          כניסת צוות NGG
-        </Link>
+        {LOCALES.map((locale, i) => {
+          const t = staffDict[locale]
+          return (
+            <div key={locale} lang={locale} dir={dirOf(locale)} className="flex flex-col items-center gap-3">
+              {i === 0
+                ? <h1 className="m-0 text-[36px] font-bold leading-none text-ink">{t.appName}</h1>
+                : <p className="m-0 text-[24px] font-bold leading-none text-ink-2">{t.appName}</p>}
+              <p className="m-0 text-[17px] leading-relaxed text-ink-2">{t.landing.participants}</p>
+              <Link href="/admin" className="text-[15px] font-semibold text-ink-2 underline decoration-ink/30 underline-offset-4 hover:text-ink">
+                {t.landing.staffLink}
+              </Link>
+            </div>
+          )
+        })}
       </div>
     </main>
   )

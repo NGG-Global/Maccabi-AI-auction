@@ -1,24 +1,30 @@
 import { NextRequest } from 'next/server'
 import { createServiceRoleClient } from '@/lib/supabase/server'
 import { requireStaff } from '@/lib/auth/staff'
-import { ROOM_ERRORS, rpcErrorResponse, unauthorized } from '@/lib/api/respond'
+import { roomErrors, rpcErrorResponse, unauthorized } from '@/lib/api/respond'
 import { isValidSlug, randomSlugSuffix, slugify } from '@/lib/rooms/slug'
 import { LOGO_BUCKET } from '@/lib/storage/logo'
+import { requestLocale } from '@/lib/i18n/server'
+import { resolveLocale } from '@/lib/i18n/locale'
+import { apiDict } from '@/lib/i18n/dict/api'
 
 /** Copies a room's settings, statements and logo into a new draft. */
 export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string }> }) {
+  const locale = requestLocale(req)
+  const t = apiDict[locale]
   const staff = await requireStaff()
-  if (!staff) return unauthorized()
+  if (!staff) return unauthorized(locale)
   const { id } = await ctx.params
 
   const supabase = createServiceRoleClient()
-  const { data: source } = await supabase.from('rooms').select('slug, title, logo_path').eq('id', id).maybeSingle()
-  if (!source) return Response.json({ error: ROOM_ERRORS.room_not_found.error }, { status: 404 })
+  const { data: source } = await supabase.from('rooms').select('slug, title, logo_path, locale').eq('id', id).maybeSingle()
+  if (!source) return Response.json({ error: t.room.room_not_found }, { status: 404 })
 
   const body = await req.json().catch(() => ({}))
+  // The title is room content (phones, projected screen): "(copy)" follows the room's language.
   const title = typeof body?.title === 'string' && body.title.trim().length >= 2
     ? body.title.trim()
-    : `${source.title} (עותק)`
+    : apiDict[resolveLocale(source.locale)].copyTitle(source.title as string)
   let slug = typeof body?.slug === 'string' ? slugify(body.slug) : ''
   if (!isValidSlug(slug)) slug = `${slugify(source.slug as string).slice(0, 50)}-${randomSlugSuffix(4)}`
 
@@ -41,7 +47,7 @@ export async function POST(req: NextRequest, ctx: { params: Promise<{ id: string
   })
   if (error) {
     if (logoPath) await supabase.storage.from(LOGO_BUCKET).remove([logoPath]).catch(() => {})
-    return rpcErrorResponse(error, ROOM_ERRORS, 'שגיאה בשכפול החדר', 'duplicate_room')
+    return rpcErrorResponse(error, roomErrors(locale), t.fallback.duplicateRoom, 'duplicate_room', locale)
   }
 
   const newId = data as string

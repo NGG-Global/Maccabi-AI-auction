@@ -3,7 +3,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import QRCode from 'qrcode'
-import { Button, btnClass } from '@/components/evening/ui'
+import { Button, btnClass } from '@/components/game/ui'
+import { useDir, useT } from '@/lib/i18n/client'
+import { liveDict } from '@/lib/i18n/dict/live'
+import { commonDict } from '@/lib/i18n/dict/common'
 
 interface Props { slug: string }
 
@@ -18,7 +21,7 @@ export function useJoinQr(slug: string): { joinUrl: string; qrSrc: string | null
   const [qrSrc, setQrSrc] = useState<string | null>(null)
   useEffect(() => {
     let cancelled = false
-    QRCode.toString(joinUrl, { type: 'svg', margin: 1, errorCorrectionLevel: 'M', color: { dark: '#1d1316', light: '#efe5d4' } })
+    QRCode.toString(joinUrl, { type: 'svg', margin: 1, errorCorrectionLevel: 'M', color: { dark: '#1f2a37', light: '#ffffff' } })
       .then(svg => { if (!cancelled) setQrSrc(`data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`) })
       .catch(err => console.error('QR generation failed:', err))
     return () => { cancelled = true }
@@ -26,22 +29,23 @@ export function useJoinQr(slug: string): { joinUrl: string; qrSrc: string | null
   return { joinUrl, qrSrc }
 }
 
-/** The paper QR card on the projected screen ("סורקים ונכנסים"). Authored for the 1920 canvas. */
+/** The paper QR card on the projected screen ("Scan to join"). Authored for the 1920 canvas. */
 export function JoinQrCard({ slug, className }: { slug: string; className?: string }) {
   const { joinUrl, qrSrc } = useJoinQr(slug)
+  const t = useT(liveDict).join
   const shortUrl = joinUrl.replace(/^https?:\/\//, '')
   return (
-    <div className={`flex flex-col items-center gap-[26px] rounded-[20px] bg-paper p-11 text-ink-paper shadow-[0_40px_80px_rgba(0,0,0,.5)] ${className ?? ''}`}>
-      <h3 className="m-0 font-display text-[46px] font-black leading-none">סורקים ונכנסים</h3>
+    <div className={`flex flex-col items-center gap-[26px] rounded-[32px] border-4 border-ink bg-card p-11 text-ink shadow-piece-2xl ${className ?? ''}`}>
+      <h3 className="m-0 text-[46px] font-bold leading-none">{t.scanToJoin}</h3>
       <div className="relative flex h-[340px] w-[340px] items-center justify-center">
         {qrSrc ? (
           // eslint-disable-next-line @next/next/no-img-element -- locally generated data URL, nothing to optimise
-          <img src={qrSrc} alt={`קוד QR לקישור ${joinUrl}`} className="block h-full w-full" style={{ imageRendering: 'pixelated' }} />
+          <img src={qrSrc} alt={t.qrAlt(joinUrl)} className="block h-full w-full" style={{ imageRendering: 'pixelated' }} />
         ) : (
-          <span className="text-[24px] font-semibold text-ink-soft">טוענים את הקוד…</span>
+          <span className="text-[24px] font-semibold text-ink-3">{t.loadingQr}</span>
         )}
       </div>
-      <span className="w-full max-w-[432px] break-all text-center text-[22px] leading-[1.3] text-ink-soft" dir="ltr">{shortUrl}</span>
+      <span className="w-full max-w-[432px] text-center text-[22px] leading-[1.3] text-ink-3 [overflow-wrap:anywhere]" dir="ltr">{shortUrl}</span>
     </div>
   )
 }
@@ -56,6 +60,9 @@ export default function JoinShare({ slug }: Props) {
   const [showQr, setShowQr] = useState(false)
   const [copyState, setCopyState] = useState<CopyState>('idle')
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const t = useT(liveDict).join
+  const tc = useT(commonDict)
+  const dir = useDir()
 
   useEffect(() => {
     if (!showQr) return
@@ -89,40 +96,41 @@ export default function JoinShare({ slug }: Props) {
   }
 
   const copyLabel =
-    copyState === 'copied' ? 'הקישור הועתק' :
-    copyState === 'failed' ? 'ההעתקה נכשלה' :
-    'העתקת קישור ההצטרפות'
+    copyState === 'copied' ? t.copied :
+    copyState === 'failed' ? t.copyFailed :
+    t.copyLink
 
   return (
     <>
       <div className="flex flex-col gap-2">
-        <Button size="sm" onClick={() => setShowQr(true)}>קוד QR במסך מלא</Button>
+        <Button size="sm" onClick={() => setShowQr(true)}>{t.fullscreenQr}</Button>
         <Button size="sm" onClick={copyLink}>{copyLabel}</Button>
-        <span className="truncate text-[12px] text-ivory-mute" dir="ltr">{joinUrl}</span>
+        <span className="truncate text-[12px] text-ink-3" dir="ltr">{joinUrl}</span>
       </div>
 
       {showQr && createPortal(
         <div
-          className="ev-fade fixed inset-0 z-50 flex flex-col items-center justify-center overflow-y-auto bg-velvet-0/95 px-8 py-[3vh]"
+          className="gm-fade fixed inset-0 z-50 flex flex-col items-center justify-center overflow-y-auto bg-ink/80 px-8 py-[3vh]"
           onClick={() => setShowQr(false)}
           role="dialog"
           aria-modal="true"
-          aria-label="קוד QR להצטרפות"
+          aria-label={t.dialogLabel}
+          dir={dir}
         >
           <div className="flex flex-col items-center text-center" onClick={e => e.stopPropagation()}>
-            <div className="flex flex-col items-center gap-[2vh] rounded-[24px] bg-paper p-[3vh] text-ink-paper shadow-[0_40px_80px_rgba(0,0,0,.5)]">
-              <h2 className="m-0 font-display text-[min(4rem,7vh)] font-black leading-none">סורקים ונכנסים</h2>
+            <div className="flex flex-col items-center gap-[2vh] rounded-[32px] border-4 border-ink bg-card p-[3vh] text-ink shadow-piece-2xl">
+              <h2 className="m-0 text-[min(4rem,7vh)] font-bold leading-none">{t.scanToJoin}</h2>
               {qrSrc ? (
                 // eslint-disable-next-line @next/next/no-img-element -- locally generated data URL, nothing to optimise
-                <img src={qrSrc} alt={`קוד QR לקישור ${joinUrl}`} className="block h-[min(52vh,80vw)] w-[min(52vh,80vw)]" style={{ imageRendering: 'pixelated' }} />
+                <img src={qrSrc} alt={t.qrAlt(joinUrl)} className="block h-[min(52vh,80vw)] w-[min(52vh,80vw)]" style={{ imageRendering: 'pixelated' }} />
               ) : (
-                <div className="flex h-[min(52vh,80vw)] w-[min(52vh,80vw)] items-center justify-center text-2xl text-ink-soft">טוענים את הקוד…</div>
+                <div className="flex h-[min(52vh,80vw)] w-[min(52vh,80vw)] items-center justify-center text-2xl text-ink-3">{t.loadingQr}</div>
               )}
-              <p dir="ltr" className="m-0 max-w-[min(52vh,80vw)] break-all text-center text-[min(1.6rem,3.4vh)] font-semibold text-ink-soft">{joinUrl.replace(/^https?:\/\//, '')}</p>
+              <p dir="ltr" className="m-0 max-w-[min(52vh,80vw)] text-center text-[min(1.6rem,3.4vh)] font-semibold text-ink-3 [overflow-wrap:anywhere]">{joinUrl.replace(/^https?:\/\//, '')}</p>
             </div>
             <div className="mt-[3vh] flex gap-4">
               <button type="button" onClick={copyLink} className={btnClass('primary', 'md', 'h-14 px-8 text-[18px]')}>{copyLabel}</button>
-              <button type="button" onClick={() => setShowQr(false)} className={btnClass('secondary', 'md', 'h-14 px-8 text-[18px]')}>סגירה</button>
+              <button type="button" onClick={() => setShowQr(false)} className={btnClass('secondary', 'md', 'h-14 px-8 text-[18px]')}>{tc.close}</button>
             </div>
           </div>
         </div>,

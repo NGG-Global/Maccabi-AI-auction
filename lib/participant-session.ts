@@ -10,6 +10,7 @@ export interface StoredParticipant {
 }
 
 const LAST_ROOM_KEY = 'auction:last_room'
+const LAST_LOCALE_KEY = 'auction:last_locale'
 const key = (roomId: string) => `auction:room:${roomId}`
 
 function storage(): Storage | null {
@@ -56,4 +57,20 @@ export function lastRoomSlug(): string | null {
   const s = storage()
   if (!s) return null
   try { return s.getItem(LAST_ROOM_KEY) } catch { return null }
+}
+
+/**
+ * The language of the room this phone used last, for the screens shown
+ * before the room itself has loaded (the skeleton, "session not found").
+ */
+export function saveLastLocale(locale: 'he' | 'en'): void {
+  const s = storage()
+  if (!s) return
+  try { s.setItem(LAST_LOCALE_KEY, locale) } catch { /* ignore */ }
+}
+
+export function lastLocale(): 'he' | 'en' {
+  const s = storage()
+  if (!s) return 'he'
+  try { return s.getItem(LAST_LOCALE_KEY) === 'en' ? 'en' : 'he' } catch { return 'he' }
 }

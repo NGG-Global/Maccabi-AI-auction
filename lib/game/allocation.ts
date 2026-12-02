@@ -1,4 +1,5 @@
 import type { AuctionRound, GameMode } from '@/lib/types'
+import type { Dict, Locale } from '@/lib/i18n/locale'
 
 import { EMBED } from '@/lib/supabase/embeds'
 
@@ -46,21 +47,44 @@ export interface AllocationDraftCheck {
   error: string | null
 }
 
+/*
+ * The draft errors are shown on the phone. They live here rather than in
+ * lib/i18n/dict/play.tsx so this module stays free of React: the server
+ * and the unit tests import it too.
+ */
+interface DraftMessages {
+  notWhole: string
+  /** `amount` is already formatted. */
+  overBalance: (amount: string) => string
+}
+const DRAFT_MESSAGES: Dict<DraftMessages> = {
+  he: {
+    notWhole: 'יש להזין מספרים שלמים בלבד',
+    overBalance: amount => `חריגה של ${amount} מטבעות מהיתרה`,
+  },
+  en: {
+    notWhole: 'Enter whole numbers only',
+    overBalance: amount => `${amount} coins over your balance`,
+  },
+}
+
 export function checkAllocationDraft(
   draft: Record<string, string>,
   walletBalance: number,
+  locale: Locale = 'he',
 ): AllocationDraftCheck {
+  const t = DRAFT_MESSAGES[locale]
   let total = 0
   for (const value of Object.values(draft)) {
     const n = parseAllocationInput(value)
     if (n === null) {
-      return { valid: false, total, remaining: walletBalance - total, error: 'יש להזין מספרים שלמים בלבד' }
+      return { valid: false, total, remaining: walletBalance - total, error: t.notWhole }
     }
     total += n
   }
   const remaining = walletBalance - total
   if (remaining < 0) {
-    return { valid: false, total, remaining, error: `חריגה של ${(-remaining).toLocaleString()} מטבעות מהיתרה` }
+    return { valid: false, total, remaining, error: t.overBalance((-remaining).toLocaleString()) }
   }
   return { valid: true, total, remaining, error: null }
 }
