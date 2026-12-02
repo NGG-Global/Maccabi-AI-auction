@@ -14,6 +14,7 @@ import { I18nProvider, useLocale, useT } from '@/lib/i18n/client'
 import { LOCALES, dirOf, localeHeaders, type Locale } from '@/lib/i18n/locale'
 import { commonDict } from '@/lib/i18n/dict/common'
 import { staffDict } from '@/lib/i18n/dict/staff'
+import DeleteRoomDialog from './DeleteRoomDialog'
 
 interface Props {
   /** null when creating a new room */
@@ -140,6 +141,7 @@ export default function RoomForm({ room, traits, locked, isLive, participantCoun
   const [barMessage, setBarMessage] = useState<string | null>(null)
   const [toast, setToast] = useState<{ tone: 'neutral' | 'error'; text: string } | null>(null)
   const [confirmArchive, setConfirmArchive] = useState(false)
+  const [confirmDelete, setConfirmDelete] = useState(false)
   const [confirmEnd, setConfirmEnd] = useState(false)
   const formRef = useRef<HTMLFormElement>(null)
 
@@ -496,7 +498,18 @@ export default function RoomForm({ room, traits, locked, isLive, participantCoun
                 ? <Button size="sm" variant="primary" onClick={() => setStatus('archived')} disabled={busyAction !== null}>{f.confirmArchive}</Button>
                 : <Button size="sm" onClick={() => setConfirmArchive(true)}>{f.archive}</Button>
             )}
+            {/* Any session that is not live can be deleted (migration 015); the dialog confirms. */}
+            {!isLive && (
+              <Button size="sm" variant="danger" onClick={() => setConfirmDelete(true)} disabled={busyAction !== null}>{f.delete}</Button>
+            )}
           </div>
+        )}
+        {room && confirmDelete && (
+          <DeleteRoomDialog
+            room={{ id: room.id, title: room.title, participantCount, roundCount }}
+            onClose={() => setConfirmDelete(false)}
+            onDeleted={() => { router.push('/admin'); router.refresh() }}
+          />
         )}
       </aside>
       {toast && <Toast tone={toast.tone}>{toast.text}</Toast>}

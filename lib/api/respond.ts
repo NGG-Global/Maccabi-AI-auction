@@ -54,6 +54,7 @@ const ROOM_ERROR_STATUS = {
   room_not_live:         409,
   room_archived:         409,
   room_has_history:      409,
+  room_is_live:          409,
   settings_locked:       409,
   invalid_transition:    409,
   invalid_status:        400,

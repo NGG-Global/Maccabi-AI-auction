@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { RoomListItem } from '@/lib/types'
 import { logoPublicUrl } from '@/lib/storage/logo'
 import StatusPill from '@/components/game/StatusPill'
@@ -13,6 +13,7 @@ import { useLocale, useT } from '@/lib/i18n/client'
 import { localeHeaders } from '@/lib/i18n/locale'
 import { commonDict } from '@/lib/i18n/dict/common'
 import { staffDict } from '@/lib/i18n/dict/staff'
+import DeleteRoomDialog from './DeleteRoomDialog'
 
 type Filter = 'all' | 'live' | 'draft' | 'ended' | 'archived'
 
@@ -57,6 +58,15 @@ export default function RoomsList({ rooms }: { rooms: RoomListItem[] }) {
   const [error, setError] = useState<string | null>(null)
   const [toast, setToast] = useState<string | null>(null)
   const [menuFor, setMenuFor] = useState<string | null>(null)
+  const [deleting, setDeleting] = useState<RoomListItem | null>(null)
+
+  // Escape closes an open row menu, like a click outside it.
+  useEffect(() => {
+    if (!menuFor) return
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setMenuFor(null) }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [menuFor])
 
   // Case-insensitive, for English titles (Hebrew has no case).
   const q = query.trim().toLowerCase()
@@ -225,37 +235,46 @@ export default function RoomsList({ rooms }: { rooms: RoomListItem[] }) {
                   ) : (
                     <LinkButton size="sm" variant="primary" href={`/admin/rooms/${room.id}`}>{t.completeAndActivate}</LinkButton>
                   )}
-                  {!archived && (
-                    <>
-                      <button
-                        type="button"
-                        aria-label={t.moreActions}
-                        aria-haspopup="menu"
-                        aria-expanded={menuFor === room.id}
-                        onClick={() => setMenuFor(menuFor === room.id ? null : room.id)}
-                        disabled={busy}
-                        className={`press-sm flex h-[38px] w-[38px] items-center justify-center rounded-[10px] border-[2.5px] border-ink bg-card text-ink shadow-piece-sm transition-colors ${menuFor === room.id ? 'bg-sun-tint' : 'hover:bg-sun-tint'}`}
-                      >
-                        <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2" /><circle cx="12" cy="12" r="2" /><circle cx="19" cy="12" r="2" /></svg>
-                      </button>
-                      {menuFor === room.id && (
-                        <div role="menu" className="gm-rise absolute end-0 top-11 z-10 min-w-[190px] rounded-[12px] border-[2.5px] border-ink bg-card p-1.5 shadow-piece">
-                          <button type="button" role="menuitem" onClick={() => duplicate(room.id)} className="block w-full rounded-[8px] px-3 py-2.5 text-start text-[14px] text-ink hover:bg-sun-tint">{t.duplicate}</button>
-                          {(room.status === 'draft' || room.status === 'ended') && (
-                            <button type="button" role="menuitem" onClick={() => archive(room.id)} className="block w-full rounded-[8px] px-3 py-2.5 text-start text-[14px] text-ink hover:bg-sun-tint">{t.archive}</button>
-                          )}
-                          {room.status === 'active' && (
-                            <span className="block px-3 py-2 text-[12px] text-ink-3">{t.archiveAfterEnd}</span>
-                          )}
-                        </div>
-                      )}
-                    </>
-                  )}
+                  <>
+                    <button
+                      type="button"
+                      aria-label={t.moreActions}
+                      aria-haspopup="menu"
+                      aria-expanded={menuFor === room.id}
+                      onClick={() => setMenuFor(menuFor === room.id ? null : room.id)}
+                      disabled={busy}
+                      className={`press-sm flex h-[38px] w-[38px] items-center justify-center rounded-[10px] border-[2.5px] border-ink bg-card text-ink shadow-piece-sm transition-colors ${menuFor === room.id ? 'bg-sun-tint' : 'hover:bg-sun-tint'}`}
+                    >
+                      <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2" /><circle cx="12" cy="12" r="2" /><circle cx="19" cy="12" r="2" /></svg>
+                    </button>
+                    {menuFor === room.id && (
+                      <div role="menu" className="gm-rise absolute end-0 top-11 z-10 min-w-[190px] rounded-[12px] border-[2.5px] border-ink bg-card p-1.5 shadow-piece">
+                        <button type="button" role="menuitem" onClick={() => duplicate(room.id)} className="block w-full rounded-[8px] px-3 py-2.5 text-start text-[14px] text-ink hover:bg-sun-tint">{t.duplicate}</button>
+                        {(room.status === 'draft' || room.status === 'ended') && (
+                          <button type="button" role="menuitem" onClick={() => archive(room.id)} className="block w-full rounded-[8px] px-3 py-2.5 text-start text-[14px] text-ink hover:bg-sun-tint">{t.archive}</button>
+                        )}
+                        {room.status === 'active' && (
+                          <span className="block px-3 py-2 text-[12px] text-ink-3">{room.is_live ? t.liveNote : t.archiveAfterEnd}</span>
+                        )}
+                        {/* Any session that is not live can be deleted (migration 015); the dialog confirms. */}
+                        {!room.is_live && (
+                          <button type="button" role="menuitem" onClick={() => { setMenuFor(null); setDeleting(room) }} className="block w-full rounded-[8px] px-3 py-2.5 text-start text-[14px] font-semibold text-error hover:bg-error-tint">{t.delete}</button>
+                        )}
+                      </div>
+                    )}
+                  </>
                 </div>
               </div>
             )
           })}
         </div>
+      )}
+      {deleting && (
+        <DeleteRoomDialog
+          room={{ id: deleting.id, title: deleting.title, participantCount: deleting.participant_count, roundCount: deleting.round_count }}
+          onClose={() => setDeleting(null)}
+          onDeleted={() => { setDeleting(null); say(t.deleted); router.refresh() }}
+        />
       )}
       {toast && <Toast>{toast}</Toast>}
     </div>

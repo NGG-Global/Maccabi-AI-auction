@@ -64,7 +64,7 @@ A white row with a 2.5px ink outline, radius 20 and a 4px hard shadow. An active
 - Active: "מסך מוקרן" (primary) + "עריכה"
 - Draft: "השלמה והפעלה" (primary)
 - Ended: "תוצאות" + "עריכה"
-- Overflow menu: "שכפול לסשן חדש" and "העברה לארכיון". There is no delete action.
+- Overflow menu: "שכפול לסשן חדש", "העברה לארכיון" and, for any session that is not live, "מחיקת הסשן" (red, opens a confirmation; migration 015).
 
 ## Session editor `[#aEdit]`
 Cards in order:

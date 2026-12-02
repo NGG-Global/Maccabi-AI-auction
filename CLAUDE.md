@@ -12,7 +12,7 @@ Two interfaces:
 
 Core rule: Every participant starts with the room's `starting_coins`. Each round auctions one leadership statement (trait). Participants bid or raise while open. When the facilitator closes a round, only the winner pays their bid; everyone else keeps their coins. Highest bid wins; a tie goes to whoever reached that amount first (earliest `updated_at`).
 
-Rooms: a room is **live** while `status = 'active'` and `active_until > now()` (12 hours from the last activation; `set_room_status`). Participants can join and bid only while live. Game-shaping settings (mode, coins, step per click, round length, slug, statements) are **locked** while the room has participants or rounds; `reset_room` unlocks them. Rooms that hosted a game are archived, never deleted.
+Rooms: a room is **live** while `status = 'active'` and `active_until > now()` (12 hours from the last activation; `set_room_status`). Participants can join and bid only while live. Game-shaping settings (mode, coins, step per click, round length, slug, statements) are **locked** while the room has participants or rounds; `reset_room` unlocks them. A room that is not live can be deleted permanently with all its play data (`delete_room`, migration 015; the staff screens ask for the session name when it holds play data); a live room must be ended first. Archiving keeps a room read-only instead.
 
 Staff auth: `@nggconsult.com` e-mail + `NGG_STAFF_PASSWORD`, signed cookie (`lib/auth`), gated by `proxy.ts` and again in every handler. Rate-limited per IP via `auction.staff_login_attempts`.
 

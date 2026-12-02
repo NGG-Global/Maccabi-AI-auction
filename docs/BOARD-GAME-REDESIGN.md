@@ -70,7 +70,7 @@ sticky outlined action bar, and the preview on the fine dot grid).
 - **Lot queue** needs the closing price of earlier lots, so the auction dashboard
   reads the room's closed rounds. **Participant wall** needs names, so both
   dashboards read the room's participants. Tokens shrink by head count.
-- **Delete on the sessions list** was removed per COMPONENTS.md; the API route still exists.
+- **Delete on the sessions list** was removed per COMPONENTS.md, then brought back at the client's request (Dec 2026, migration 015): any session that is not live can be deleted from its overflow menu or its edit screen, after a confirmation that asks for the session name when it holds play data.
 - **Minimum of two statements** is enforced client-side as the kit asks.
 - **Timer field** is a select; an existing non-standard value is kept as an extra option.
 - The facilitator drawer is mounted only while open and carries no transform or

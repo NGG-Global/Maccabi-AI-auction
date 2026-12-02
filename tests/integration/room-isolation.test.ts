@@ -1,6 +1,6 @@
 /**
  * Room isolation, verified against a real Postgres running the auction
- * schema (migrations 000 → 011). The game logic lives in the database, so
+ * schema (migrations 000 → 015). The game logic lives in the database, so
  * these are the tests that matter.
  *
  * Run:  DATABASE_URL=postgres://postgres@127.0.0.1:54329/auction_test npm run test:integration
@@ -235,11 +235,53 @@ describeDb('room isolation (database)', () => {
     expect(bid_amount).toBe(250)
   })
 
-  it('never deletes a room that hosted a game; archives it instead', async () => {
-    await expectError(rpc(db, `select delete_room($1)`, [roomB]), 'room_has_history')
+  it('refuses to delete a live room; ends and archives it instead', async () => {
+    await expectError(rpc(db, `select delete_room($1)`, [roomB]), 'room_is_live')
     await rpc(db, `select * from set_room_status($1, 'ended')`, [roomB])
     const [{ status }] = await rpc<{ status: string }>(db, `select * from set_room_status($1, 'archived')`, [roomB])
     expect(status).toBe('archived')
     await expectError(rpc(db, `select * from set_room_status($1, 'active')`, [roomB]), 'invalid_transition')
+  })
+
+  it('deletes a room that is not live with all its play data, and leaves the other rooms untouched (migration 015)', async () => {
+    const counts = async (room: string) => (await rpc<Record<string, number>>(db, `
+      select (select count(*) from participants        where room_id = $1)::int as participants,
+             (select count(*) from auction_rounds      where room_id = $1)::int as rounds,
+             (select count(*) from bids                where room_id = $1)::int as bids,
+             (select count(*) from wallet_transactions where room_id = $1)::int as ledger,
+             (select count(*) from traits              where room_id = $1)::int as traits`, [room]))[0]
+
+    // A room that hosted a full round: two participants, bids, a winner, charges.
+    const traits = JSON.stringify([{ title: 'היגד', category: 'מנהיגות', sort_order: 1 }])
+    const [{ create_room: roomD }] = await rpc<{ create_room: string }>(db,
+      `select create_room($1, 'חדר ד', '', 'auction', 1000, null, 'test@nggconsult.com', $2::jsonb)`, [`it-d-${suffix}`, traits])
+    await rpc(db, `select * from set_room_status($1, 'active')`, [roomD])
+    await rpc(db, `select * from register_participant($1, 'אורי', $2)`, [roomD, `tok-uri-${suffix}-00000000`])
+    await rpc(db, `select * from register_participant($1, 'מור', $2)`, [roomD, `tok-mor-${suffix}-00000000`])
+    const [{ id: traitD }] = await rpc<{ id: string }>(db, `select id from traits where room_id = $1`, [roomD])
+    const [{ round_id: roundD }] = await rpc<{ round_id: string }>(db, `select * from open_auction_round($1, $2)`, [roomD, traitD])
+    await rpc(db, `select * from submit_bid($1, $2, $3, 120)`, [`tok-uri-${suffix}-00000000`, roomD, roundD])
+    await rpc(db, `select * from submit_bid($1, $2, $3, 150)`, [`tok-mor-${suffix}-00000000`, roomD, roundD])
+    await rpc(db, `select * from close_auction_round($1, $2)`, [roomD, roundD])
+
+    const before = { a: await counts(roomA), c: await counts(roomC) }
+    const d = await counts(roomD)
+    expect(d.participants).toBe(2)
+    expect(d.bids).toBe(2)
+
+    await expectError(rpc(db, `select delete_room($1)`, [roomD]), 'room_is_live')
+    await rpc(db, `select * from set_room_status($1, 'ended')`, [roomD])
+    await rpc(db, `select delete_room($1)`, [roomD])
+
+    expect(await rpc(db, `select id from rooms where id = $1`, [roomD])).toHaveLength(0)
+    expect(await counts(roomD)).toEqual({ participants: 0, rounds: 0, bids: 0, ledger: 0, traits: 0 })
+    expect(await counts(roomA)).toEqual(before.a)
+    expect(await counts(roomC)).toEqual(before.c)
+  })
+
+  it('deletes an archived room, and refuses an unknown one', async () => {
+    await rpc(db, `select delete_room($1)`, [roomB])
+    expect(await rpc(db, `select id from rooms where id = $1`, [roomB])).toHaveLength(0)
+    await expectError(rpc(db, `select delete_room($1)`, [roomB]), 'room_not_found')
   })
 })

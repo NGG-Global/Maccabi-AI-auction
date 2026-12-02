@@ -54,7 +54,12 @@ export async function PATCH(req: NextRequest, ctx: Ctx) {
   return Response.json({ success: true })
 }
 
-/** Deletes a draft that never hosted a game (and its logo). Anything else must be archived. */
+/**
+ * Deletes a session that is not live, with all its play data and its logo
+ * (delete_room, migration 015). A live session is refused (room_is_live).
+ * Before 015 is applied the database refuses anything but an unused draft
+ * (room_has_history), and that message is returned instead.
+ */
 export async function DELETE(req: NextRequest, ctx: Ctx) {
   const locale = requestLocale(req)
   const t = apiDict[locale]

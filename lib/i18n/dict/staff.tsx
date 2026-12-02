@@ -98,6 +98,9 @@ const he = {
     duplicate: 'שכפול לסשן חדש',
     archive: 'העברה לארכיון',
     archiveAfterEnd: 'סשן פעיל אפשר להעביר לארכיון אחרי סיומו.',
+    liveNote: 'סשן חי אפשר להעביר לארכיון או למחוק אחרי סיומו.',
+    delete: 'מחיקת הסשן',
+    deleted: 'הסשן נמחק.',
     duplicated: 'נוצר עותק כטיוטה. אפשר לערוך אותו לפני ההפעלה.',
     archived: 'הסשן הועבר לארכיון. אפשר למצוא אותו תחת "ארכיון".',
     error: 'שגיאה',
@@ -200,10 +203,23 @@ const he = {
     confirmEnd: 'אישור סיום הסשן',
     end: 'סיום הסשן',
     confirmArchive: 'אישור ההעברה לארכיון',
+    delete: 'מחיקת הסשן',
     archive: 'העברה לארכיון',
   },
 
   /** The form's preview of the projected screen and the phone, in the room's language. */
+  deleteDialog: {
+    title: (name: string): string => `למחוק את "${name}"?`,
+    body: 'הסשן, ההיגדים והלוגו שלו יימחקו לצמיתות.',
+    playData: (participants: number, rounds: number): string =>
+      `יימחקו גם ${participants === 1 ? 'משתתף אחד' : `${participants} משתתפים`}, ההצעות שלהם והתוצאות${rounds > 0 ? ` של ${rounds === 1 ? 'סבב אחד' : `${rounds} סבבים`}` : ''}.`,
+    noUndo: 'אי אפשר לבטל את הפעולה.',
+    typeName: 'כדי לאשר, הקלידו את שם הסשן:',
+    confirm: 'מחיקה לצמיתות',
+    deleting: 'מוחקים…',
+    cancel: 'ביטול',
+  },
+
   preview: {
     sessionName: 'שם הסשן',
     lotOf: (total: string): string => `פריט 01 מתוך ${total}`,
@@ -337,6 +353,9 @@ const en: StaffDict = {
     duplicate: 'Duplicate as a new session',
     archive: 'Move to archive',
     archiveAfterEnd: 'A live session can be archived once it has ended.',
+    liveNote: 'A live session can be archived or deleted once it has ended.',
+    delete: 'Delete session',
+    deleted: 'The session was deleted.',
     duplicated: 'A copy was created as a draft. You can edit it before going live.',
     archived: 'The session was archived. You can find it under "Archive".',
     error: 'Error',
@@ -437,7 +456,20 @@ const en: StaffDict = {
     confirmEnd: 'Confirm ending the session',
     end: 'End the session',
     confirmArchive: 'Confirm moving to archive',
+    delete: 'Delete session',
     archive: 'Move to archive',
+  },
+
+  deleteDialog: {
+    title: name => `Delete "${name}"?`,
+    body: 'The session, its statements and its logo will be deleted permanently.',
+    playData: (participants, rounds) =>
+      `Its ${participants === 1 ? 'participant' : `${participants} participants`}, their bids and the results${rounds > 0 ? ` of ${rounds === 1 ? 'one round' : `${rounds} rounds`}` : ''} will be deleted too.`,
+    noUndo: 'This cannot be undone.',
+    typeName: 'To confirm, type the session name:',
+    confirm: 'Delete permanently',
+    deleting: 'Deleting…',
+    cancel: 'Cancel',
   },
 
   preview: {
