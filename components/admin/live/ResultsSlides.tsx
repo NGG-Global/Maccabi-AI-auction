@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { AllocationTraitResult } from '@/lib/game/allocation'
 import { fmt } from '@/components/game/units'
 import { useReducedMotion } from '@/components/game/useReducedMotion'
@@ -16,12 +16,111 @@ interface WinnersProps {
   replayKey?: number
 }
 
+/** Statement header height at rest: two lines at full size (canvas px). */
+const HEAD_H = 116
+/** Statement type: full size, and the smallest it may shrink to on a projector. */
+const TITLE_MAX = 38
+const TITLE_MIN = 22
+const TITLE_LEADING = 1.06
+/** How far a statement's last line may reach into the header's 12px padding (px). */
+const TITLE_SLACK = 4
+/** Kept free above the amount when a header grows into the card (px). */
+const BODY_GAP = 12
+
+interface TitleFit {
+  /** Header height per card: one height per board row, so the yellow rules line up. */
+  head: number[]
+  /** Font size per card, in board order. */
+  font: number[]
+  /** Lines to clamp at per card; null when the statement is shown whole. */
+  clamp: (number | null)[]
+}
+
+const sameFit = (a: TitleFit | null, b: TitleFit | null) =>
+  a === b || (!!a && !!b && a.head.join() === b.head.join() && a.font.join() === b.font.join() && a.clamp.join() === b.clamp.join())
+
+/**
+ * Sizes the statement headers so every statement is read whole (up to 120
+ * characters). In each board row the headers first grow together into the
+ * room the cards leave under their winners; a statement that still does not
+ * fit shrinks, down to TITLE_MIN, and is clamped only past that (a crowded
+ * board, or a row holding a tie of several winners). Short statements keep
+ * the resting look. Layout px on the 1920 canvas: the stage scale and the
+ * flip-in are transforms, so they do not change what is measured.
+ */
+function fitTitles(board: HTMLElement, cols: number): TitleFit | null {
+  const cards: { head: HTMLElement; title: HTMLElement; body: HTMLElement; names: HTMLElement }[] = []
+  for (const card of board.querySelectorAll<HTMLElement>('[data-card]')) {
+    const head = card.querySelector<HTMLElement>('[data-head]')
+    const title = card.querySelector<HTMLElement>('[data-title]')
+    const body = card.querySelector<HTMLElement>('[data-body]')
+    const names = card.querySelector<HTMLElement>('[data-names]')
+    if (!head || !title || !body || !names) return null
+    cards.push({ head, title, body, names })
+  }
+  if (cards.length === 0) return null
+
+  // Measure from the resting layout, then put back the styles React rendered.
+  const saved = cards.map(c => [c.head.style.cssText, c.title.style.cssText])
+  try {
+    for (const c of cards) c.head.style.height = `${HEAD_H}px`
+    const s = getComputedStyle(cards[0].head)
+    const pad = parseFloat(s.paddingTop) + parseFloat(s.paddingBottom)
+    // A statement's height at `size`; a word wider than the card counts as not fitting.
+    const measure = (el: HTMLElement, size: number) => {
+      el.style.cssText = `font-size:${size}px;line-height:${TITLE_LEADING};overflow-wrap:normal`
+      return el.scrollWidth > el.clientWidth ? Infinity : el.offsetHeight
+    }
+    const head: number[] = []
+    const font: number[] = []
+    const clamp: (number | null)[] = []
+    for (let start = 0; start < cards.length; start += cols) {
+      const row = cards.slice(start, start + cols)
+      // The tallest header every card in the row can take without pushing out its winners or amount.
+      const room = Math.floor(HEAD_H - BODY_GAP + Math.min(...row.map(c => c.body.clientHeight - c.names.offsetHeight)))
+      const tallest = Math.max(0, ...row.map(c => measure(c.title, TITLE_MAX)).filter(Number.isFinite))
+      const h = Math.max(HEAD_H, Math.min(Math.ceil(tallest + pad), room))
+      const limit = h - pad + TITLE_SLACK
+      for (const c of row) {
+        let size = TITLE_MAX
+        while (size > TITLE_MIN && measure(c.title, size) > limit) size -= 2
+        head.push(h)
+        font.push(size)
+        clamp.push(measure(c.title, size) > limit ? Math.max(1, Math.floor(limit / (size * TITLE_LEADING))) : null)
+      }
+    }
+    return { head, font, clamp }
+  } finally {
+    cards.forEach((c, i) => { c.head.style.cssText = saved[i][0]; c.title.style.cssText = saved[i][1] })
+  }
+}
+
 export function WinnersBoard({ results, replayKey = 0 }: WinnersProps) {
   const t = useT(liveDict).results
+  const boardRef = useRef<HTMLDivElement>(null)
+  const [fit, setFit] = useState<TitleFit | null>(null)
   const cols = 5
   const rows = Math.max(1, Math.ceil(results.length / cols))
+
+  // Before paint, and again once the web font is in (it changes every line break).
+  // `t` is a dependency: the "+N more" line changes with the room's language.
+  useLayoutEffect(() => {
+    const board = boardRef.current
+    if (!board) return
+    let live = true
+    const refit = () => {
+      if (!live) return
+      const next = fitTitles(board, cols)
+      setFit(prev => (sameFit(prev, next) ? prev : next))
+    }
+    refit()
+    document.fonts?.ready.then(refit)
+    return () => { live = false }
+  }, [results, replayKey, t, cols])
+
   return (
     <div
+      ref={boardRef}
       key={replayKey}
       className="grid min-h-0 gap-[22px] pb-2 pe-2 [perspective:1600px]"
       style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`, gridTemplateRows: `repeat(${rows}, minmax(0, 1fr))` }}
@@ -30,22 +129,36 @@ export function WinnersBoard({ results, replayKey = 0 }: WinnersProps) {
         const names = r.winnerNames
         const shown = names.length > 3 ? [...names.slice(0, 3), t.more(names.length - 3)] : names
         const unsold = names.length === 0
+        const lines = fit?.clamp[i] ?? null
         return (
           <article
             key={r.roundId}
+            data-card=""
             className="gm-flip flex min-h-0 flex-col overflow-hidden rounded-[26px] border-4 border-ink bg-card text-ink shadow-piece-xl [backface-visibility:hidden]"
             style={{ animationDelay: `${i * 90}ms` }}
           >
-            <div className="flex h-[116px] shrink-0 flex-col justify-center bg-ink px-5 py-3 text-white">
-              <span className="text-[38px] font-semibold leading-[1.06] [text-wrap:balance]">{r.traitTitle}</span>
+            <div data-head="" className="flex shrink-0 flex-col justify-center bg-ink px-5 py-3 text-white" style={{ height: fit?.head[i] ?? HEAD_H }}>
+              <span
+                data-title=""
+                className="shrink-0 break-words font-semibold [text-wrap:balance]"
+                style={{
+                  fontSize: fit?.font[i] ?? TITLE_MAX,
+                  lineHeight: TITLE_LEADING,
+                  ...(lines ? { display: '-webkit-box', WebkitBoxOrient: 'vertical', WebkitLineClamp: lines, overflow: 'hidden' } : null),
+                }}
+              >
+                {r.traitTitle}
+              </span>
             </div>
             <div className="h-[10px] shrink-0 border-b-4 border-ink bg-sun" />
-            <div className="flex min-h-0 flex-1 flex-col px-5 pt-2">
-              {unsold ? (
-                <span className="text-[44px] font-bold leading-none text-ink-3">{t.unsold}</span>
-              ) : (
-                shown.map(n => <span key={n} className="text-[44px] font-bold leading-none">{n}</span>)
-              )}
+            <div data-body="" className="min-h-0 flex-1 px-5">
+              <div data-names="" className="flex flex-col pt-2">
+                {unsold ? (
+                  <span className="text-[44px] font-bold leading-none text-ink-3">{t.unsold}</span>
+                ) : (
+                  shown.map(n => <span key={n} className="text-[44px] font-bold leading-none">{n}</span>)
+                )}
+              </div>
             </div>
             {!unsold && r.winningAmount !== null && (
               <span className="num mx-5 mb-[14px] mt-1 self-start rounded-[14px] border-[3px] border-ink bg-sun px-4 pb-1 pt-0.5 text-[36px] text-ink">
